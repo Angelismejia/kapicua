@@ -32,8 +32,11 @@ class _MainShellState extends State<MainShell>
   // Showcase de Inicio fallaban al dibujarse ("No ShowcaseView is
   // registered") — en la versión publicada eso se veía como la pantalla
   // en blanco (sobre todo al entrar como invitado). Por eso solo se
-  // quita el registro cuando ya no queda ningún MainShell vivo.
-  static int _aliveShells = 0;
+  // quita el registro cuando ya no queda ningún MainShell vivo; si
+  // queda otro, se vuelve a registrar a nombre de ese, para que el
+  // resumen del final del tour lo muestre el que sigue en pantalla y no
+  // el que ya se cerró.
+  static final _aliveShells = <_MainShellState>[];
 
   // Cada vez que se sale y se vuelve a entrar a Estadísticas o
   // Certificados, se les da una llave nueva para que empiecen de cero
@@ -71,14 +74,13 @@ class _MainShellState extends State<MainShell>
   @override
   void initState() {
     super.initState();
-    _aliveShells++;
-    final isGuest = context.read<GuestSession>().isGuest;
+    _aliveShells.add(this);
     // API vigente de showcaseview 5.x: a diferencia de versiones
     // anteriores, ya no hace falta envolver el árbol en ShowCaseWidget —
     // ShowcaseView.register() es un registro global, y las GlobalKey que
     // se le pasan a Showcase() ya no se pegan al widget real (por eso
     // key.currentContext no sirve para saber si ya está montado).
-    ShowcaseView.register(onFinish: () => _showBottomTabsSummary(isGuest));
+    _registerShowcase();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final seen = await _onboardingService.hasSeenHomeTour();
       if (seen || !mounted) return;
@@ -134,9 +136,20 @@ class _MainShellState extends State<MainShell>
   void dispose() {
     _tourWaitTimer?.cancel();
     _fadeController.dispose();
-    _aliveShells--;
-    if (_aliveShells == 0) ShowcaseView.get().unregister();
+    _aliveShells.remove(this);
+    if (_aliveShells.isEmpty) {
+      ShowcaseView.get().unregister();
+    } else if (!ShowcaseView.get().isShowcaseRunning) {
+      // Nunca a mitad de un recorrido: cambiar el registro ahí lo
+      // cortaría.
+      _aliveShells.last._registerShowcase();
+    }
     super.dispose();
+  }
+
+  void _registerShowcase() {
+    final isGuest = context.read<GuestSession>().isGuest;
+    ShowcaseView.register(onFinish: () => _showBottomTabsSummary(isGuest));
   }
 
   // Tocar el ícono de Estadísticas o Certificados siempre reinicia esa
