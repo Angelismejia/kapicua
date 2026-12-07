@@ -45,6 +45,16 @@ class _MainShellState extends State<MainShell>
   int _statsVisitKey = 0;
   int _certificadosVisitKey = 0;
 
+  // Qué pestañas ya se abrieron alguna vez. IndexedStack construye TODOS
+  // sus hijos (solo pinta el seleccionado), así que sin esto, al abrir la
+  // app se montaban de una vez Inicio, Estadísticas, Certificados,
+  // Reglas y Liga — cada una abriendo sus propios listeners de Firestore
+  // (9 en total, medidos) y recorriendo toda la historia de la liga,
+  // antes de que se pudiera ver Inicio. Ahora cada pestaña se arma la
+  // primera vez que se toca, y de ahí en adelante se queda viva como
+  // antes (no se pierde el mes seleccionado ni la posición del scroll).
+  final _visitedTabs = <int>{0};
+
   // Tour de bienvenida (solo la primera vez, por dispositivo): recorre
   // Inicio explicando qué es cada cosa, incluyendo cómo jugar una
   // partida, que es lo más importante. La barra de abajo (Estadísticas,
@@ -164,6 +174,7 @@ class _MainShellState extends State<MainShell>
     setState(() {
       if (index == statsIndex) _statsVisitKey++;
       if (index == certificadosIndex) _certificadosVisitKey++;
+      _visitedTabs.add(index);
       _index = index;
     });
     _fadeController.forward(from: 0);
@@ -201,7 +212,31 @@ class _MainShellState extends State<MainShell>
     if (_index >= tabs.length) _index = tabs.length - 1;
 
     return Scaffold(
-      body: IndexedStack(index: _index, children: tabs),
+      // El fundido que describía el comentario de _fadeController nunca
+      // llegó a conectarse a nada: el controlador se creaba, se animaba y
+      // se liberaba, pero el IndexedStack iba suelto, así que el cambio de
+      // pestaña seguía siendo de golpe. Aquí queda realmente aplicado.
+      body: FadeTransition(
+        opacity: _fadeController,
+        child: IndexedStack(
+          index: _index,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              // Un hueco vacío ocupa su lugar hasta la primera visita:
+              // IndexedStack necesita que la lista de hijos y el índice
+              // sigan coincidiendo, pero el hueco no monta nada ni abre
+              // ningún listener. La pestaña que está seleccionada se
+              // dibuja siempre, aunque no esté en la lista de visitadas
+              // (p. ej. si _index se acaba de ajustar aquí arriba porque
+              // cambió la cantidad de pestañas): así nunca puede quedar
+              // la pantalla en blanco.
+              if (_visitedTabs.contains(i) || i == _index)
+                tabs[i]
+              else
+                const SizedBox.shrink(),
+          ],
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: selectTab,

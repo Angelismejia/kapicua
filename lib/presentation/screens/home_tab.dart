@@ -13,6 +13,7 @@ import '../../domain/repositories/game_repository.dart';
 import '../../domain/repositories/player_repository.dart';
 import '../../domain/repositories/stats_repository.dart';
 import '../../domain/usecases/monthly_winner.dart';
+import '../../domain/usecases/streaks.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/add_player_dialog.dart';
 import '../widgets/showcase_helper.dart';
@@ -100,6 +101,21 @@ class _HomeTabState extends State<HomeTab> {
   late final Stream<List<Game>> _activeGamesStream;
   late final Stream<List<PlayerStatEntry>> _statEntriesStream;
 
+  // Los mensajes del carrusel y las notificaciones salen de recorrer la
+  // historia entera de la liga varias veces. Antes se recalculaban en
+  // CADA build de Inicio — y Inicio se redibuja con cada dato que llega
+  // de Firestore, con cada deslizada del banner y cada vez que avisa
+  // AuthController. Ahora se guarda el resultado y solo se vuelve a
+  // calcular cuando cambia algo de lo que depende: los datos (listas
+  // nuevas llegadas de Firestore), quién soy, si soy invitado, o el día
+  // (varios mensajes dependen de la fecha de hoy).
+  _HomeInsights? _insights;
+  Object? _insightsEntries;
+  Object? _insightsPlayers;
+  String? _insightsMeId;
+  bool? _insightsIsGuest;
+  DateTime? _insightsDay;
+
   @override
   void initState() {
     super.initState();
@@ -176,19 +192,15 @@ class _HomeTabState extends State<HomeTab> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final statEntries = entriesSnap.data ?? [];
-                // Quien entra sin cuenta juega suelto, sin liga ni
-                // competencia real con nadie más — no tiene sentido
-                // hablarle de "quién va ganando" ni de hitos de la liga.
-                final championMessages = isGuest
-                    ? <String>[]
-                    : _championMessages(statEntries, activePlayers, me, auth);
-                final hasNotifications = _buildNotifications(
-                  me,
-                  activePlayers,
+                final insights = _resolveInsights(
                   statEntries,
+                  activePlayers,
+                  me,
                   auth,
                   isGuest,
-                ).isNotEmpty;
+                );
+                final championMessages = insights.championMessages;
+                final hasNotifications = insights.notifications.isNotEmpty;
 
                 return _buildHomeBody(
                   context,
@@ -336,38 +348,64 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  /// Racha de victorias seguidas de un jugador: cuenta las ganadas más
-  /// recientes hasta la primera perdida, empezando por el historial
-  /// ordenado de más nuevo a más viejo.
-  int _currentWinStreak(String playerId, List<PlayerStatEntry> entries) {
-    final sorted = entries.where((e) => e.playerId == playerId).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    var streak = 0;
-    for (final e in sorted) {
-      if (!e.isWin) break;
-      streak++;
+  /// Devuelve los mensajes y notificaciones ya calculados si nada de lo
+  /// que dependen cambió desde la última vez; si no, los vuelve a
+  /// calcular una sola vez y los guarda. Los streams de Firestore
+  /// entregan una lista nueva cada vez que llega un cambio, así que
+  /// comparar por identidad alcanza para saber si hay datos nuevos.
+  _HomeInsights _resolveInsights(
+    List<PlayerStatEntry> statEntries,
+    List<Player> activePlayers,
+    Player? me,
+    AuthController auth,
+    bool isGuest,
+  ) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final cached = _insights;
+    if (cached != null &&
+        identical(statEntries, _insightsEntries) &&
+        identical(activePlayers, _insightsPlayers) &&
+        me?.id == _insightsMeId &&
+        isGuest == _insightsIsGuest &&
+        today == _insightsDay) {
+      return cached;
     }
-    return streak;
-  }
 
-  /// Racha de perdidas seguidas de un jugador (lo que en las mesas de
-  /// dominó dominicanas se conoce como "una lisa"): igual que la racha
-  /// de ganadas, pero al revés.
-  int _currentLossStreak(String playerId, List<PlayerStatEntry> entries) {
-    final sorted = entries.where((e) => e.playerId == playerId).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    var streak = 0;
-    for (final e in sorted) {
-      if (e.isWin) break;
-      streak++;
-    }
-    return streak;
+    // Un solo recorrido de la historia para todo lo que viene después,
+    // en vez de uno por jugador y por mensaje.
+    final index = StatEntryIndex(statEntries);
+    final fresh = _HomeInsights(
+      // Quien entra sin cuenta juega suelto, sin liga ni competencia
+      // real con nadie más — no tiene sentido hablarle de "quién va
+      // ganando" ni de hitos de la liga.
+      championMessages: isGuest
+          ? const <String>[]
+          : _championMessages(statEntries, index, activePlayers, me, auth),
+      notifications: _buildNotifications(
+        me,
+        activePlayers,
+        statEntries,
+        index,
+        auth,
+        isGuest,
+      ),
+    );
+
+    _insights = fresh;
+    _insightsEntries = statEntries;
+    _insightsPlayers = activePlayers;
+    _insightsMeId = me?.id;
+    _insightsIsGuest = isGuest;
+    _insightsDay = today;
+    return fresh;
   }
 
   List<_Notification> _buildNotifications(
     Player? me,
     List<Player> allPlayers,
     List<PlayerStatEntry> statEntries,
+    StatEntryIndex index,
     AuthController auth,
     bool isGuest,
   ) {
@@ -451,11 +489,19 @@ class _HomeTabState extends State<HomeTab> {
     }
 
     if (me != null) {
-      final myEntries = statEntries.where((e) => e.playerId == me.id);
-      final myWins = myEntries.where((e) => e.isWin).toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      if (myWins.isNotEmpty) {
-        final lastWin = myWins.first;
+      // De más nueva a más vieja, así que la primera ganada que aparezca
+      // es la más reciente — mismo criterio que antes, pero sin volver a
+      // filtrar y ordenar la historia completa.
+      final myHistory = index.forPlayer(me.id);
+      final myTotalWins = index.totalWins(me.id);
+      PlayerStatEntry? lastWin;
+      for (final e in myHistory) {
+        if (e.isWin) {
+          lastWin = e;
+          break;
+        }
+      }
+      if (lastWin != null) {
         final daysSince = DateTime.now().difference(lastWin.createdAt).inDays;
         if (daysSince <= 7) {
           notifications.add(
@@ -469,8 +515,8 @@ class _HomeTabState extends State<HomeTab> {
             _Notification(
               icon: Icons.emoji_events_rounded,
               message:
-                  'Ya llevas ${myWins.length} victoria'
-                  '${myWins.length == 1 ? '' : 's'} en la liga.',
+                  'Ya llevas $myTotalWins victoria'
+                  '${myTotalWins == 1 ? '' : 's'} en la liga.',
             ),
           );
         }
@@ -478,10 +524,9 @@ class _HomeTabState extends State<HomeTab> {
 
       // Si lo último que se le registró fue una perdida reciente, un
       // chistecito personal en vez de puro ánimo serio.
-      final myRecent = myEntries.toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      if (myRecent.isNotEmpty && !myRecent.first.isWin) {
-        final daysSinceLoss = now.difference(myRecent.first.createdAt).inDays;
+      final mostRecent = index.mostRecent(me.id);
+      if (mostRecent != null && !mostRecent.isWin) {
+        final daysSinceLoss = now.difference(mostRecent.createdAt).inDays;
         if (daysSinceLoss <= 2) {
           final pick =
               _kRoastMessages[now.millisecondsSinceEpoch %
@@ -519,7 +564,7 @@ class _HomeTabState extends State<HomeTab> {
     // chismear).
     if (!isGuest) {
       for (final player in allPlayers) {
-        final streak = _currentLossStreak(player.id, statEntries);
+        final streak = index.currentLossStreak(player.id);
         if (streak >= 3) {
           notifications.add(
             _Notification(
@@ -544,13 +589,16 @@ class _HomeTabState extends State<HomeTab> {
     AuthController auth,
     bool isGuest,
   ) {
-    final notifications = _buildNotifications(
-      me,
-      allPlayers,
+    // Ya calculadas al dibujar Inicio (para saber si mostrar el puntito
+    // rojo): esto reusa ese mismo resultado en vez de recorrer toda la
+    // historia de la liga otra vez al abrir el panel.
+    final notifications = _resolveInsights(
       statEntries,
+      allPlayers,
+      me,
       auth,
       isGuest,
-    );
+    ).notifications;
 
     showModalBottomSheet(
       context: context,
@@ -625,6 +673,7 @@ class _HomeTabState extends State<HomeTab> {
   /// con el líder, un hito de la liga y el aniversario de la cuenta.
   List<String> _championMessages(
     List<PlayerStatEntry> entries,
+    StatEntryIndex index,
     List<Player> players,
     Player? me,
     AuthController auth,
@@ -677,7 +726,7 @@ class _HomeTabState extends State<HomeTab> {
     // Racha personal, comparación directa y diferencia chica con el
     // líder: solo tienen sentido para quien tiene cuenta vinculada.
     if (me != null) {
-      final myStreak = _currentWinStreak(me.id, entries);
+      final myStreak = index.currentWinStreak(me.id);
       if (myStreak >= 2) {
         messages.add(
           'Llevas $myStreak ganadas seguidas, tu mejor racha del mes.',
@@ -744,6 +793,18 @@ class _HomeTabState extends State<HomeTab> {
 
     return messages;
   }
+}
+
+/// Lo que Inicio saca de recorrer la historia de la liga: se calcula de
+/// una sola vez y se reusa mientras los datos no cambien.
+class _HomeInsights {
+  final List<String> championMessages;
+  final List<_Notification> notifications;
+
+  const _HomeInsights({
+    required this.championMessages,
+    required this.notifications,
+  });
 }
 
 class _Header extends StatelessWidget {
