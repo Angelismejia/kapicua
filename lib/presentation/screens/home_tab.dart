@@ -383,6 +383,7 @@ class _HomeTabState extends State<HomeTab> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: WelcomeCarousel(
+                esInvitado: isGuest,
                 extras: [
                   ?_slideCampeon(statEntries, activePlayers, me, isGuest),
                   ?_slideCertificado(statEntries, activePlayers, me, isGuest),

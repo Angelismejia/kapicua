@@ -3,7 +3,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kapicua/presentation/widgets/welcome_carousel.dart';
 
-Future<void> _montar(WidgetTester tester, {SlideBienvenida? campeon}) async {
+Future<void> _montar(
+  WidgetTester tester, {
+  SlideBienvenida? campeon,
+  bool invitado = false,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: MediaQuery(
@@ -16,7 +20,10 @@ Future<void> _montar(WidgetTester tester, {SlideBienvenida? campeon}) async {
         child: Scaffold(
           body: SizedBox(
             width: 390,
-            child: WelcomeCarousel(extras: [?campeon]),
+            child: WelcomeCarousel(
+              extras: [?campeon],
+              esInvitado: invitado,
+            ),
           ),
         ),
       ),
@@ -45,6 +52,34 @@ void main() {
       // Da la vuelta: después del cuarto no hay un quinto.
       await _pasarCuadro(tester);
       expect(find.text(kSlidesFijos.last.titulo), findsOneWidget);
+    });
+
+    testWidgets('al invitado no se le habla de la liga familiar', (
+      tester,
+    ) async {
+      final familiares = kSlidesFijos.where((s) => s.soloFamilia).toList();
+      expect(familiares, isNotEmpty, reason: 'la prueba perdería sentido');
+
+      await _montar(tester, invitado: true);
+      for (var i = 0; i < kSlidesFijos.length + 1; i++) {
+        for (final s in familiares) {
+          expect(find.text(s.titulo), findsNothing);
+        }
+        await _pasarCuadro(tester);
+      }
+    });
+
+    testWidgets('con cuenta sí se ven los cuadros de la liga familiar', (
+      tester,
+    ) async {
+      await _montar(tester);
+      final familiar = kSlidesFijos.firstWhere((s) => s.soloFamilia);
+      var visto = false;
+      for (var i = 0; i < kSlidesFijos.length; i++) {
+        if (find.text(familiar.titulo).evaluate().isNotEmpty) visto = true;
+        await _pasarCuadro(tester);
+      }
+      expect(visto, isTrue);
     });
 
     testWidgets('con campeón aparece un cuadro más, al final', (tester) async {

@@ -211,6 +211,15 @@ class _MainShellState extends State<MainShell>
     ];
     if (_index >= tabs.length) _index = tabs.length - 1;
 
+    // Con cinco pestañas, "Estadísticas" y "Certificados" miden 64 px
+    // a 10,5 y el hueco por pestaña en un teléfono de 320 es de 64:
+    // Flutter no recorta, parte la palabra en dos líneas, y la segunda
+    // se monta sobre el icono porque la barra solo tiene 66 de alto.
+    // A 9 px esas etiquetas bajan a 55 y entran con holgura. De 360
+    // para arriba se quedan como están.
+    final barraEstrecha = MediaQuery.sizeOf(context).width < 360;
+    final temaBarra = NavigationBarTheme.of(context);
+
     return Scaffold(
       // El fundido que describía el comentario de _fadeController nunca
       // llegó a conectarse a nada: el controlador se creaba, se animaba y
@@ -237,38 +246,51 @@ class _MainShellState extends State<MainShell>
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: selectTab,
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_rounded),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Inicio',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.emoji_events_outlined),
-            selectedIcon: Icon(Icons.emoji_events_rounded),
-            label: 'Estadísticas',
-          ),
-          if (!isGuest)
+      bottomNavigationBar: NavigationBarTheme(
+        data: temaBarra.copyWith(
+          labelTextStyle: barraEstrecha
+              ? WidgetStateProperty.resolveWith(
+                  (states) =>
+                      (temaBarra.labelTextStyle?.resolve(states) ??
+                              const TextStyle())
+                          .copyWith(fontSize: 9),
+                )
+              // null deja el del tema tal cual, no lo borra.
+              : null,
+        ),
+        child: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: selectTab,
+          destinations: [
             const NavigationDestination(
-              icon: Icon(Icons.workspace_premium_outlined),
-              selectedIcon: Icon(Icons.workspace_premium_rounded),
-              label: 'Certificados',
+              icon: Icon(Icons.home_rounded),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Inicio',
             ),
-          if (!isGuest)
             const NavigationDestination(
-              icon: Icon(Icons.rule_outlined),
-              selectedIcon: Icon(Icons.rule),
-              label: 'Reglas',
+              icon: Icon(Icons.emoji_events_outlined),
+              selectedIcon: Icon(Icons.emoji_events_rounded),
+              label: 'Estadísticas',
             ),
-          const NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups_rounded),
-            label: 'Liga',
-          ),
-        ],
+            if (!isGuest)
+              const NavigationDestination(
+                icon: Icon(Icons.workspace_premium_outlined),
+                selectedIcon: Icon(Icons.workspace_premium_rounded),
+                label: 'Certificados',
+              ),
+            if (!isGuest)
+              const NavigationDestination(
+                icon: Icon(Icons.rule_outlined),
+                selectedIcon: Icon(Icons.rule),
+                label: 'Reglas',
+              ),
+            const NavigationDestination(
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups_rounded),
+              label: 'Liga',
+            ),
+          ],
+        ),
       ),
     );
   }

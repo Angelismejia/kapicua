@@ -42,6 +42,10 @@ class SlideBienvenida {
   /// Solo la píldora del título, pegada abajo, dejando ver el fondo.
   final bool soloTitulo;
 
+  /// Habla de la liga de la familia. A quien entra sin cuenta no le
+  /// dice nada: no es su casa ni su gente.
+  final bool soloFamilia;
+
   const SlideBienvenida({
     required this.titulo,
     this.descripcion = '',
@@ -52,6 +56,7 @@ class SlideBienvenida {
     this.fondo,
     this.desenfocar = true,
     this.soloTitulo = false,
+    this.soloFamilia = false,
   });
 }
 
@@ -80,6 +85,7 @@ const List<SlideBienvenida> kSlidesFijos = [
         'Familia, amigos, chercha y mucho dominó. ¡A disfrutar y que gane '
         'el mejor!',
     imagen: 'assets/carrusel_colores.webp',
+    soloFamilia: true,
   ),
 ];
 
@@ -90,7 +96,14 @@ class WelcomeCarousel extends StatefulWidget {
   /// cuatro.
   final List<SlideBienvenida> extras;
 
-  const WelcomeCarousel({super.key, this.extras = const []});
+  /// Quien entra sin cuenta no ve los cuadros de la liga familiar.
+  final bool esInvitado;
+
+  const WelcomeCarousel({
+    super.key,
+    this.extras = const [],
+    this.esInvitado = false,
+  });
 
   @override
   State<WelcomeCarousel> createState() => _WelcomeCarouselState();
@@ -105,7 +118,11 @@ class _WelcomeCarouselState extends State<WelcomeCarousel> {
   int _pagina = 0;
   bool _precargado = false;
 
-  List<SlideBienvenida> get _slides => [...kSlidesFijos, ...widget.extras];
+  List<SlideBienvenida> get _slides => [
+    for (final s in kSlidesFijos)
+      if (!widget.esInvitado || !s.soloFamilia) s,
+    ...widget.extras,
+  ];
 
   @override
   void didChangeDependencies() {
