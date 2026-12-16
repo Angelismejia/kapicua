@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -448,7 +449,18 @@ class _ProfileAvatar extends StatelessWidget {
   }
 }
 
-class _Greeting extends StatelessWidget {
+/// Lo que se lee debajo del saludo. Arranca con el estado ("listo para
+/// jugar") y al rato pasa a la invitación. Son dos frases y se queda en
+/// la segunda: no es un carrusel dando vueltas, que cansa la vista.
+const List<String> _kSubtitulos = [
+  'Listo para jugar dominó.',
+  'Registra, compite y gana.',
+];
+
+/// Cuánto se lee la primera antes de pasar a la segunda.
+const Duration _kEsperaSubtitulo = Duration(seconds: 4);
+
+class _Greeting extends StatefulWidget {
   final String greeting;
   final String? name;
   final double fontSize;
@@ -462,8 +474,43 @@ class _Greeting extends StatelessWidget {
   });
 
   @override
+  State<_Greeting> createState() => _GreetingState();
+}
+
+class _GreetingState extends State<_Greeting> {
+  int _indice = 0;
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Si el sistema pide menos movimiento, se queda con la primera y no
+    // se programa nada: un texto que cambia solo también es movimiento.
+    final menosMovimiento =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (menosMovimiento) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer(_kEsperaSubtitulo, () {
+      if (mounted) setState(() => _indice = 1);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final displayName = (name != null && name!.isNotEmpty) ? name : null;
+    final name = widget.name;
+    final greeting = widget.greeting;
+    final fontSize = widget.fontSize;
+    final maxWidth = widget.maxWidth;
+    final displayName = (name != null && name.isNotEmpty) ? name : null;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: math.max(maxWidth, 170)),
@@ -484,16 +531,39 @@ class _Greeting extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            'Lista para jugar dominó.',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: 'Poppins',
-              fontWeight: FontWeight.w400,
-              fontSize: fontSize * 0.56,
-              height: 1.3,
-              color: Colors.white.withValues(alpha: 0.88),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 450),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            // El reparto por defecto centra a los dos mientras se
+            // cruzan, y aquí el texto va pegado a la izquierda: sin
+            // esto la frase se vería corrida justo en el cambio.
+            layoutBuilder: (actual, anteriores) => Stack(
+              alignment: Alignment.centerLeft,
+              children: [...anteriores, ?actual],
+            ),
+            transitionBuilder: (child, animacion) => FadeTransition(
+              opacity: animacion,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.4),
+                  end: Offset.zero,
+                ).animate(animacion),
+                child: child,
+              ),
+            ),
+            child: Text(
+              _kSubtitulos[_indice],
+              key: ValueKey<int>(_indice),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w400,
+                fontSize: fontSize * 0.56,
+                height: 1.3,
+                color: Colors.white.withValues(alpha: 0.88),
+              ),
             ),
           ),
         ],
