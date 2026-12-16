@@ -20,6 +20,40 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Kapicua: anota y sigue las partidas de dominó de tu liga.">
 
+  <!--
+    Entrar a la app era una fila india: primero bajaba main.dart.js
+    (~950 KB), y SOLO cuando Flutter arrancaba se pedían el SDK de
+    Firebase, el login y la primera consulta — cada uno a un host
+    distinto, y cada host nuevo cuesta DNS + TCP + TLS antes del primer
+    byte. En móvil eso es medio segundo por host, en serie, al final de
+    la cola.
+
+    Estas líneas no cambian nada de la app: solo le avisan al navegador
+    a dónde va a tener que ir, para que vaya abriendo la conexión
+    mientras todavía está bajando el código.
+  -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+  <!--
+    Y estos tres (180 KB en total) son los que Flutter pide apenas
+    arranca, así que se bajan en paralelo con el código en vez de
+    después.
+
+    OJO: la versión la fija el paquete firebase_core_web (hoy 2.24.1 ->
+    SDK 11.9.1). Si se actualiza ese paquete hay que cambiarla aquí. Si
+    se queda vieja no se rompe nada: simplemente se bajan unos archivos
+    que después no se usan.
+  -->
+  <link rel="preload" as="script" crossorigin
+        href="https://www.gstatic.com/firebasejs/11.9.1/firebase-app.js">
+  <link rel="preload" as="script" crossorigin
+        href="https://www.gstatic.com/firebasejs/11.9.1/firebase-firestore.js">
+  <link rel="preload" as="script" crossorigin
+        href="https://www.gstatic.com/firebasejs/11.9.1/firebase-auth.js">
+
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
