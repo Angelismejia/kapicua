@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -16,6 +15,7 @@ import '../../domain/usecases/monthly_winner.dart';
 import '../../domain/usecases/streaks.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/add_player_dialog.dart';
+import '../widgets/home_hero_header.dart';
 import '../widgets/showcase_helper.dart';
 import 'active_game_screen.dart';
 import 'help_screen.dart';
@@ -23,11 +23,14 @@ import 'history_screen.dart';
 import 'new_game_screen.dart';
 import 'profile_screen.dart';
 
-const _kPrimaryGreen = Color(0xFF2E6B3F);
-const _kSecondaryGreen = Color(0xFF5C9E61);
-const _kLightGreen = Color(0xFFEAF6EB);
-const _kTextColor = Color(0xFF2D2D2D);
-const _kMutedText = Color(0xFF6B756D);
+// Paleta del rediseño (ver HeroPalette en home_hero_header.dart, que usa
+// estos mismos tonos). Se dejan aquí como constantes del archivo para no
+// tocar la estructura de las tarjetas que ya existían.
+const _kPrimaryGreen = Color(0xFF2D681F);
+const _kSecondaryGreen = Color(0xFF4E852F);
+const _kLightGreen = Color(0xFFEAF2E3);
+const _kTextColor = Color(0xFF202420);
+const _kMutedText = Color(0xFF757575);
 
 const _kDarkCard = Color(0xFF1E2620);
 const _kDarkText = Color(0xFFEDF2ED);
@@ -60,6 +63,29 @@ extension _HomeColors on BuildContext {
   Color get lightGreenBg => _isDark ? _kDarkLightGreen : _kLightGreen;
 }
 
+/// Decoración compartida por las tarjetas de Inicio: mismo radio, misma
+/// sombra muy suave y el mismo borde apenas visible, para que la
+/// pantalla se lea como un solo sistema y no como piezas sueltas.
+BoxDecoration _homeCardDecoration(BuildContext context) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return BoxDecoration(
+    color: context.cardColor,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.06)
+          : const Color(0xFFECEFE9),
+    ),
+    boxShadow: [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
+        blurRadius: 14,
+        offset: const Offset(0, 5),
+      ),
+    ],
+  );
+}
+
 class HomeTab extends StatefulWidget {
   final void Function(int index) onNavigateTab;
 
@@ -89,8 +115,6 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  final PageController _bannerController = PageController();
-  int _bannerPage = 0;
   double _opacity = 0;
 
   // Guardados una sola vez en vez de llamarse dentro de build(): así, el
@@ -129,7 +153,6 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   void dispose() {
-    _bannerController.dispose();
     super.dispose();
   }
 
@@ -146,7 +169,6 @@ class _HomeTabState extends State<HomeTab> {
     final auth = context.watch<AuthController>();
     final isGuest = context.read<GuestSession>().isGuest;
     final ligaIndex = isGuest ? 2 : 3;
-    const certificadosIndex = 2;
 
     return StreamBuilder<List<Player>>(
       stream: _playersStream,
@@ -212,7 +234,6 @@ class _HomeTabState extends State<HomeTab> {
                   championMessages,
                   activeGames,
                   playerNames,
-                  certificadosIndex,
                   ligaIndex,
                   auth,
                   statEntries,
@@ -235,20 +256,30 @@ class _HomeTabState extends State<HomeTab> {
     List<String> championMessages,
     List<Game> activeGames,
     Map<String, String> playerNames,
-    int certificadosIndex,
     int ligaIndex,
     AuthController auth,
     List<PlayerStatEntry> statEntries,
   ) {
+    // El encabezado va a sangre (sin margen lateral) para que la onda
+    // llegue hasta los bordes; el resto del contenido lleva su propio
+    // margen dentro del Padding de abajo. Solo se desactiva el SafeArea
+    // de arriba: el hero se mete a propósito debajo de la barra de
+    // estado y se separa él mismo lo que haga falta.
     return SafeArea(
+      top: false,
       child: AnimatedOpacity(
         opacity: _opacity,
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
+          // La barra de abajo mide 66 px más el safe area del
+          // teléfono; con este hueco la última fila de acciones nunca
+          // queda debajo de ella.
+          padding: EdgeInsets.only(
+            bottom: 96 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
-            _Header(
+            HomeHeroHeader(
               greeting: _greetingPrefix,
               name: me?.displayName,
               photoBase64: me?.photoBase64,
@@ -263,84 +294,82 @@ class _HomeTabState extends State<HomeTab> {
                 auth,
                 isGuest,
               ),
-              onSettingsTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const HelpScreen()),
-              ),
               onProfileTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => ProfileScreen(player: me)),
               ),
+              onSettingsTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HelpScreen()),
+              ),
             ),
-            const SizedBox(height: 24),
-            const _KapicuaLogo(),
-            const SizedBox(height: 28),
-            _BannerCarousel(
-              controller: _bannerController,
-              currentPage: _bannerPage,
-              onPageChanged: (i) => setState(() => _bannerPage = i),
-              isGuest: isGuest,
-              onCertificadosTap: isGuest
-                  ? null
-                  : () => widget.onNavigateTab(certificadosIndex),
-            ),
-            const SizedBox(height: 24),
-            _PlayersCard(
-              totalPlayers: activePlayers.length,
-              onAddPlayer: () => showAddPlayerDialog(context, players),
-            ),
-            if (!isGuest) ...[
-              const SizedBox(height: 20),
-              _ChampionCarousel(messages: championMessages),
-            ],
-            for (final game in activeGames) ...[
-              const SizedBox(height: 20),
-              _ActiveGameCard(
-                targetScore: game.targetScore,
-                teamAName: game.teamAPlayerIds.isEmpty
-                    ? (game.teamALabel ?? 'Casa')
-                    : game.teamAPlayerIds
-                          .map((id) => playerNames[id] ?? '...')
-                          .join(' y '),
-                teamBName: game.teamBPlayerIds.isEmpty
-                    ? (game.teamBLabel ?? 'Visita')
-                    : game.teamBPlayerIds
-                          .map((id) => playerNames[id] ?? '...')
-                          .join(' y '),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ActiveGameScreen(gameId: game.id),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _PlayersCard(
+                    totalPlayers: activePlayers.length,
+                    onAddPlayer: () => showAddPlayerDialog(context, players),
                   ),
-                ),
+                  if (!isGuest) ...[
+                    const SizedBox(height: 16),
+                    _ChampionCarousel(messages: championMessages),
+                  ],
+                  for (final game in activeGames) ...[
+                    const SizedBox(height: 16),
+                    _ActiveGameCard(
+                      targetScore: game.targetScore,
+                      teamAName: game.teamAPlayerIds.isEmpty
+                          ? (game.teamALabel ?? 'Casa')
+                          : game.teamAPlayerIds
+                                .map((id) => playerNames[id] ?? '...')
+                                .join(' y '),
+                      teamBName: game.teamBPlayerIds.isEmpty
+                          ? (game.teamBLabel ?? 'Visita')
+                          : game.teamBPlayerIds
+                                .map((id) => playerNames[id] ?? '...')
+                                .join(' y '),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ActiveGameScreen(gameId: game.id),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 26),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Acciones rápidas',
+                      style: TextStyle(
+                        fontFamily: 'Poppins',
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        color: context.homeTextColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _QuickActionsGrid(
+                    onAddPlayer: () => showAddPlayerDialog(context, players),
+                    onNewGame: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const NewGameScreen()),
+                    ),
+                    onHistory: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HistoryScreen()),
+                    ),
+                    onPlayers: () => widget.onNavigateTab(ligaIndex),
+                    newGameKey: widget.tourNewGameKey,
+                    addPlayerKey: widget.tourAddPlayerKey,
+                    historyKey: widget.tourHistoryKey,
+                    playersKey: widget.tourPlayersKey,
+                  ),
+                ],
               ),
-            ],
-            const SizedBox(height: 30),
-            Text(
-              'Acciones rápidas',
-              style: TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w600,
-                fontSize: 16,
-                color: context.homeTextColor,
-              ),
-            ),
-            const SizedBox(height: 14),
-            _QuickActionsGrid(
-              onAddPlayer: () => showAddPlayerDialog(context, players),
-              onNewGame: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const NewGameScreen()),
-              ),
-              onHistory: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const HistoryScreen()),
-              ),
-              onPlayers: () => widget.onNavigateTab(ligaIndex),
-              newGameKey: widget.tourNewGameKey,
-              addPlayerKey: widget.tourAddPlayerKey,
-              historyKey: widget.tourHistoryKey,
-              playersKey: widget.tourPlayersKey,
             ),
           ],
         ),
@@ -807,329 +836,12 @@ class _HomeInsights {
   });
 }
 
-class _Header extends StatelessWidget {
-  final String greeting;
-  final String? name;
-  final String? photoBase64;
-  final bool hasNotifications;
-  final VoidCallback onNotificationsTap;
-  final VoidCallback onSettingsTap;
-  final VoidCallback onProfileTap;
-  final GlobalKey? notifKey;
-  final GlobalKey? settingsKey;
-
-  const _Header({
-    required this.greeting,
-    required this.name,
-    required this.photoBase64,
-    required this.hasNotifications,
-    required this.onNotificationsTap,
-    required this.onSettingsTap,
-    required this.onProfileTap,
-    this.notifKey,
-    this.settingsKey,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final displayName = (name != null && name!.isNotEmpty) ? name! : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Spacer(),
-            maybeShowcase(
-              key: notifKey,
-              title: 'Notificaciones',
-              description:
-                  'Aquí ves tus rachas, aniversario de cuenta y avisos '
-                  'de la liga.',
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  IconButton(
-                    icon: Icon(
-                      Icons.notifications_none_rounded,
-                      color: context.homeTextColor,
-                    ),
-                    tooltip: 'Notificaciones',
-                    onPressed: onNotificationsTap,
-                  ),
-                  if (hasNotifications)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          color: Colors.redAccent,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: context.cardColor,
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            maybeShowcase(
-              key: settingsKey,
-              title: 'Configuración',
-              description:
-                  'Aquí puedes cambiar tu contraseña y poner una foto de '
-                  'perfil.',
-              child: IconButton(
-                icon: Icon(
-                  Icons.settings_outlined,
-                  color: context.homeTextColor,
-                ),
-                tooltip: 'Configuración y ayuda',
-                onPressed: onSettingsTap,
-              ),
-            ),
-            const SizedBox(width: 4),
-            InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onProfileTap,
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: _kPrimaryGreen.withValues(alpha: 0.15),
-                backgroundImage: photoBase64 != null
-                    ? MemoryImage(base64Decode(photoBase64!))
-                    : null,
-                child: photoBase64 == null
-                    ? Text(
-                        displayName != null && displayName.isNotEmpty
-                            ? displayName[0].toUpperCase()
-                            : '?',
-                        style: const TextStyle(
-                          fontFamily: 'Poppins',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: _kPrimaryGreen,
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-          ],
-        ),
-        Text(
-          displayName != null ? '$greeting, $displayName' : greeting,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'Poppins',
-            fontWeight: FontWeight.w500,
-            fontSize: 22,
-            color: context.homeTextColor,
-            height: 1.25,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Lista para jugar dominó.',
-          style: TextStyle(
-            fontFamily: 'Poppins',
-            fontSize: 16,
-            color: context.homeMutedColor,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// El nombre "Kapicua" como elemento visual principal debajo del saludo:
-/// ocupa la mitad del ancho de la pantalla, centrado, y nunca se ve más
-/// pequeño que el texto del saludo (se ajusta con FittedBox).
-class _KapicuaLogo extends StatelessWidget {
-  const _KapicuaLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Center(
-          child: SizedBox(
-            width: constraints.maxWidth * 0.52,
-            child: const FittedBox(
-              fit: BoxFit.contain,
-              child: Text(
-                'Kapicua',
-                style: TextStyle(
-                  fontFamily: 'AlexBrush',
-                  fontSize: 64,
-                  color: _kPrimaryGreen,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _BannerCarousel extends StatelessWidget {
-  final PageController controller;
-  final int currentPage;
-  final ValueChanged<int> onPageChanged;
-  final VoidCallback? onCertificadosTap;
-  final bool isGuest;
-
-  const _BannerCarousel({
-    required this.controller,
-    required this.currentPage,
-    required this.onPageChanged,
-    required this.onCertificadosTap,
-    required this.isGuest,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Quien entra sin cuenta no tiene certificados (esa sección ni le
-    // aparece), así que no tiene sentido promocionarla en el banner.
-    final slides = [
-      _BannerSlide(
-        image: 'assets/logo_banner.jpg',
-        title: 'La mejor forma de jugar dominó',
-        subtitle: 'Registra, compite y gana.',
-        onTap: null,
-        alignment: Alignment.centerLeft,
-      ),
-      if (!isGuest)
-        _BannerSlide(
-          image: 'assets/certificado.png',
-          title: 'Certificado de Campeón',
-          subtitle: 'Genera y comparte el reconocimiento del mes.',
-          onTap: onCertificadosTap,
-        ),
-    ];
-
-    return Column(
-      children: [
-        AspectRatio(
-          // La imagen del banner (dominó/Presidente/logo) es panorámica,
-          // no 16:9 — usamos su proporción real para no recortarla.
-          aspectRatio: 900 / 410,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.10),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: PageView(
-                controller: controller,
-                onPageChanged: onPageChanged,
-                children: slides,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (slides.length > 1)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(slides.length, (i) {
-              final active = i == currentPage;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: active ? 18 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: active
-                      ? _kPrimaryGreen
-                      : _kPrimaryGreen.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              );
-            }),
-          ),
-      ],
-    );
-  }
-}
-
-class _BannerSlide extends StatelessWidget {
-  final String image;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-  final Alignment alignment;
-
-  const _BannerSlide({
-    required this.image,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.alignment = Alignment.center,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(image, fit: BoxFit.cover, alignment: alignment),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.25),
-            ),
-          ),
-          Positioned(
-            left: 20,
-            right: 20,
-            bottom: 18,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    height: 1.2,
-                    shadows: [Shadow(color: Colors.black45, blurRadius: 6)],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    color: Colors.white70,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    shadows: [Shadow(color: Colors.black45, blurRadius: 6)],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
+/// Recuadro destacado en Inicio que rota solo entre varios mensajes
+/// (campeón del mes pasado, quién tiene mejor porcentaje, mensaje
+/// personalizado) cada pocos segundos, en vez de mostrar un solo dato
+/// fijo.
+/// Tarjeta de la liga: cuántos jugadores activos hay y el atajo para
+/// agregar uno. Va justo debajo del encabezado.
 class _PlayersCard extends StatelessWidget {
   final int totalPlayers;
   final VoidCallback onAddPlayer;
@@ -1140,92 +852,85 @@ class _PlayersCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      decoration: BoxDecoration(
-        color: context.cardColor,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: _homeCardDecoration(context),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: context.lightGreenBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.groups_rounded,
+              size: 24,
+              color: _kPrimaryGreen,
+            ),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.groups_rounded,
-                      size: 16,
-                      color: _kPrimaryGreen,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'LIGA',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
-                        letterSpacing: 1.1,
-                        color: _kPrimaryGreen.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
                 Text(
                   '$totalPlayers',
                   style: TextStyle(
                     fontFamily: 'Poppins',
                     fontWeight: FontWeight.w700,
-                    fontSize: 36,
+                    fontSize: 28,
+                    height: 1.05,
                     color: context.homeTextColor,
-                    height: 1,
                   ),
                 ),
-                Text(
-                  'Jugadores registrados',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 13,
-                    color: context.homeMutedColor,
+                // Se encoge sola antes que partirse en dos líneas: a
+                // 360 y 390 px "Jugadores registrados" no cabía y
+                // desbalanceaba la tarjeta.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Jugadores registrados',
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontSize: 13,
+                      color: context.homeMutedColor,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+          // Aire entre el texto y el botón: sin esto "Jugadores
+          // registrados" quedaba pegado al borde de "Agregar".
+          const SizedBox(width: 12),
           _ScaleOnTap(
             onTap: onAddPlayer,
             // Se ajusta al contenido (en vez de un ancho fijo) para que
             // no se coma el espacio de la columna de la izquierda en
             // teléfonos angostos.
             child: Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 13),
               decoration: BoxDecoration(
                 color: _kPrimaryGreen,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: const Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.add_rounded, color: Colors.white, size: 20),
-                    SizedBox(width: 6),
+                    Icon(Icons.add_rounded, color: Colors.white, size: 19),
+                    SizedBox(width: 5),
                     Text(
                       'Agregar',
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontWeight: FontWeight.w600,
-                        fontSize: 14.5,
+                        fontSize: 14,
                         color: Colors.white,
                       ),
                     ),
@@ -1240,10 +945,6 @@ class _PlayersCard extends StatelessWidget {
   }
 }
 
-/// Recuadro destacado en Inicio que rota solo entre varios mensajes
-/// (campeón del mes pasado, quién tiene mejor porcentaje, mensaje
-/// personalizado) cada pocos segundos, en vez de mostrar un solo dato
-/// fijo.
 class _ChampionCarousel extends StatefulWidget {
   final List<String> messages;
 
@@ -1261,9 +962,19 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
   List<String> _shuffled(List<String> input) => [...input]..shuffle();
 
   @override
-  void initState() {
-    super.initState();
-    _restartTimer();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Si en el sistema está activado "reducir movimiento", el mensaje
+    // deja de rotar solo y se queda quieto en el primero: esa opción
+    // existe justo para que nada cambie en pantalla sin que la persona
+    // lo pida.
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) {
+      _timer?.cancel();
+      _timer = null;
+    } else {
+      _timer ??= _newTimer();
+    }
   }
 
   @override
@@ -1277,8 +988,8 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
     }
   }
 
-  void _restartTimer() {
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+  Timer _newTimer() {
+    return Timer.periodic(const Duration(seconds: 8), (_) {
       if (!mounted || _order.isEmpty) return;
       setState(() => _index = (_index + 1) % _order.length);
     });
@@ -1297,10 +1008,10 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
         : _order[_index % _order.length];
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: context.lightGreenBg,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         children: [
@@ -1349,15 +1060,15 @@ class _ActiveGameCard extends StatelessWidget {
     return _ScaleOnTap(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
         decoration: BoxDecoration(
           color: _kPrimaryGreen,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: _kPrimaryGreen.withValues(alpha: 0.35),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
+              color: _kPrimaryGreen.withValues(alpha: 0.22),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -1453,13 +1164,19 @@ class _QuickActionsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
+    // Alto fijo en vez de proporción: con childAspectRatio la altura
+    // dependía del ancho de la pantalla, y en los teléfonos anchos las
+    // tarjetas crecían hasta quedar cortadas por la barra de abajo.
+    return GridView(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 18,
-      crossAxisSpacing: 18,
-      childAspectRatio: 1.15,
+      padding: EdgeInsets.zero,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        mainAxisExtent: 100,
+      ),
       children: [
         _QuickActionButton(
           icon: Icons.add_circle_outline_rounded,
@@ -1524,7 +1241,9 @@ class _QuickActionButton extends StatelessWidget {
       child: _ScaleOnTap(
         onTap: onTap,
         child: Material(
-          color: context.cardColor,
+          // Verde claro, no blanco: en la referencia las acciones
+          // rápidas se separan así de las tarjetas de información.
+          color: context.lightGreenBg,
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
@@ -1532,19 +1251,12 @@ class _QuickActionButton extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(icon, size: 30, color: _kPrimaryGreen),
-                  const SizedBox(height: 10),
+                  Icon(icon, size: 26, color: _kPrimaryGreen),
+                  const SizedBox(height: 7),
                   Text(
                     label,
                     textAlign: TextAlign.center,

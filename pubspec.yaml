@@ -82,9 +82,10 @@ flutter:
 
   # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/logo_banner.jpg
     - assets/certificado.png
     - assets/subcampeon.png
+    - assets/sticker_logo.png
+    - assets/sticker_fichas.png
 
   fonts:
     - family: AlexBrush
