@@ -14,6 +14,17 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # Fijada a proposito, no 'stable' a secas. Con el canal suelto
+          # GitHub instala el Flutter del dia: el 15 de diciembre paso a
+          # uno posterior a 3.47, donde package:flutter/material.dart
+          # quedo deprecado en favor de package:material_ui. Eso suelta
+          # un 'info' por cada archivo que lo importa, flutter analyze
+          # sale con codigo 1 y el deploy se salta sin que nadie se
+          # entere: la app se quedo sin publicar desde entonces.
+          #
+          # Ademas conviene que publique el mismo Flutter con el que se
+          # desarrolla y se prueba, no uno que nadie ha visto.
+          flutter-version: 3.44.4
           channel: stable
 
       - run: flutter pub get
@@ -31,6 +42,17 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          # Fijada a proposito, no 'stable' a secas. Con el canal suelto
+          # GitHub instala el Flutter del dia: el 15 de diciembre paso a
+          # uno posterior a 3.47, donde package:flutter/material.dart
+          # quedo deprecado en favor de package:material_ui. Eso suelta
+          # un 'info' por cada archivo que lo importa, flutter analyze
+          # sale con codigo 1 y el deploy se salta sin que nadie se
+          # entere: la app se quedo sin publicar desde entonces.
+          #
+          # Ademas conviene que publique el mismo Flutter con el que se
+          # desarrolla y se prueba, no uno que nadie ha visto.
+          flutter-version: 3.44.4
           channel: stable
 
       - run: flutter pub get
