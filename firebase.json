@@ -58,7 +58,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
@@ -67,7 +67,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
@@ -76,7 +76,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
@@ -85,7 +85,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
@@ -94,7 +94,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
@@ -103,7 +103,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
@@ -112,7 +112,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "max-age=3600"
+            "value": "max-age=3600, stale-while-revalidate=604800"
           }
         ]
       },
