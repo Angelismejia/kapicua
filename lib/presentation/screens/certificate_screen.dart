@@ -2,7 +2,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../services/certificate_service.dart';
-import '../services/print_service.dart';
+// Diferido: pdf y printing son 912 KB del paquete (el 20 %) y solo
+// hacen falta al tocar Imprimir o Compartir. Asi no los interpreta
+// quien nunca abre un certificado, que es casi todo el mundo.
+import '../services/print_service.dart' deferred as impresion;
 import '../widgets/certificate/certificate_widget.dart';
 import '../widgets/certificate/runner_up_certificate_widget.dart';
 
@@ -29,7 +32,6 @@ class CertificateScreen extends StatefulWidget {
 class _CertificateScreenState extends State<CertificateScreen> {
   final GlobalKey _repaintKey = GlobalKey();
   final CertificateService _certificateService = CertificateService();
-  final PrintService _printService = PrintService();
   bool _working = false;
 
   @override
@@ -104,7 +106,19 @@ class _CertificateScreenState extends State<CertificateScreen> {
     setState(() => _working = true);
     try {
       final bytes = await _certificateService.capture(_repaintKey);
-      await _printService.printCertificate(bytes);
+      await impresion.loadLibrary();
+      await impresion.PrintService().printCertificate(bytes);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudo preparar la impresión. Recarga la página e '
+              'intenta de nuevo.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _working = false);
     }
@@ -114,7 +128,8 @@ class _CertificateScreenState extends State<CertificateScreen> {
     setState(() => _working = true);
     try {
       final bytes = await _certificateService.capture(_repaintKey);
-      await _printService.shareCertificate(bytes);
+      await impresion.loadLibrary();
+      await impresion.PrintService().shareCertificate(bytes);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(

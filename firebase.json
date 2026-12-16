@@ -72,6 +72,15 @@
         ]
       },
       {
+        "source": "/main.dart.js_*.part.js",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "max-age=3600, stale-while-revalidate=604800"
+          }
+        ]
+      },
+      {
         "source": "/flutter.js",
         "headers": [
           {

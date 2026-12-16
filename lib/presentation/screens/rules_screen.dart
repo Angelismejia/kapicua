@@ -4,7 +4,8 @@ import 'package:provider/provider.dart';
 import '../../domain/entities/rule.dart';
 import '../../domain/repositories/rules_repository.dart';
 import '../controllers/auth_controller.dart';
-import '../services/print_service.dart';
+// Diferido: ver la nota en certificate_screen.dart.
+import '../services/print_service.dart' deferred as impresion;
 
 class RulesScreen extends StatelessWidget {
   const RulesScreen({super.key});
@@ -162,7 +163,8 @@ class RulesScreen extends StatelessWidget {
       builder: (_) => const Center(child: CircularProgressIndicator()),
     );
     try {
-      await PrintService().shareRules(ruleList);
+      await impresion.loadLibrary();
+      await impresion.PrintService().shareRules(ruleList);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(

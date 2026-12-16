@@ -35,18 +35,112 @@ import 'presentation/screens/auth_screen.dart';
 import 'presentation/screens/main_shell.dart';
 import 'presentation/services/page_reload/reload.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await initializeDateFormatting('es');
+  // Se pinta primero y se inicializa despues. Antes todo esto se
+  // esperaba aqui, antes de runApp, y mientras tanto seguia en pantalla
+  // el spinner del index.html: Flutter no daba su primer cuadro hasta
+  // que Firebase, el formato de fechas y el tema guardado terminaban.
+  runApp(const _Arranque());
+}
 
-  final themeController = ThemeController();
-  await themeController.load();
+/// Arranca lo que necesita esperar, ya con algo en pantalla.
+class _Arranque extends StatefulWidget {
+  const _Arranque();
 
-  // Se arman aquí (una sola vez, antes de runApp) todos los
-  // repositorios y casos de uso, en vez de dentro del árbol de
-  // widgets, para que sea explícito qué implementación concreta usa
-  // cada interfaz — este es el único archivo que conoce Firebase.
+  @override
+  State<_Arranque> createState() => _ArranqueState();
+}
+
+class _ArranqueState extends State<_Arranque> {
+  late Future<Widget> _app = _preparar();
+
+  Future<Widget> _preparar() async {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    await initializeDateFormatting('es');
+
+    final themeController = ThemeController();
+    await themeController.load();
+
+    return _construirArbol(themeController);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Widget>(
+      future: _app,
+      builder: (context, snap) {
+        if (snap.hasData) return snap.data!;
+        // Si Firebase no levanta, antes quedaba la pantalla en blanco
+        // sin ninguna explicacion ni forma de reintentar.
+        if (snap.hasError) {
+          return _pantallaArranque(
+            error: true,
+            onRetry: () => setState(() => _app = _preparar()),
+          );
+        }
+        return _pantallaArranque();
+      },
+    );
+  }
+}
+
+/// Lo mismo que muestra el index.html mientras baja el codigo, para que
+/// el relevo entre uno y otro no se note.
+Widget _pantallaArranque({bool error = false, VoidCallback? onRetry}) {
+  final oscuro =
+      WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+      Brightness.dark;
+  final fondo = oscuro ? const Color(0xFF10140F) : const Color(0xFFF6F8F5);
+  final tinta = oscuro ? const Color(0xFF8FD4A0) : const Color(0xFF2E6B3F);
+
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      backgroundColor: fondo,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (error) ...[
+              Icon(Icons.wifi_off_rounded, size: 40, color: tinta),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  'No se pudo iniciar. Revisa tu conexion e intenta de nuevo.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: tinta, fontSize: 15),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(onPressed: onRetry, child: const Text('Reintentar')),
+            ] else ...[
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: CircularProgressIndicator(strokeWidth: 3, color: tinta),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Cargando Kapicua, un momento por favor...',
+                style: TextStyle(color: tinta, fontSize: 15),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _construirArbol(ThemeController themeController) {
+  // Se arman aquí (una sola vez, al arrancar) todos los repositorios y
+  // casos de uso, en vez de dentro del árbol de widgets, para que sea
+  // explícito qué implementación concreta usa cada interfaz — este es
+  // el único archivo que conoce Firebase.
   final db = FirebaseFirestore.instance;
   // En Android Firestore guarda una copia local de los datos por
   // defecto, pero en web no: sin esto, cada vez que se abre la app se
@@ -69,43 +163,39 @@ Future<void> main() async {
   final rulesRepository = FirestoreRulesRepository(db);
   final authController = AuthController(authRepository, adminRepository);
 
-  runApp(
-    MultiProvider(
-      providers: [
-        Provider<GuestSession>.value(value: guestSession),
-        Provider<AuthRepository>.value(value: authRepository),
-        Provider<PlayerRepository>.value(value: playerRepository),
-        Provider<StatsRepository>.value(value: statsRepository),
-        Provider<GameRepository>.value(value: gameRepository),
-        Provider<AdminRepository>.value(value: adminRepository),
-        Provider<MonthlyOverrideRepository>.value(
-          value: monthlyOverrideRepository,
-        ),
-        Provider<GuestRepository>.value(value: guestRepository),
-        Provider<RulesRepository>.value(value: rulesRepository),
-        ChangeNotifierProvider<AuthController>.value(value: authController),
-        ChangeNotifierProvider<ThemeController>.value(value: themeController),
-        Provider<MergePlayersUseCase>(
-          create: (_) => MergePlayersUseCase(playerRepository),
-        ),
-        Provider<DeletePlayerPermanentlyUseCase>(
-          create: (_) => DeletePlayerPermanentlyUseCase(playerRepository),
-        ),
-        Provider<ApplyGameStatsUseCase>(
-          create: (_) => ApplyGameStatsUseCase(gameRepository),
-        ),
-        Provider<AddRoundUseCase>(
-          create: (_) => AddRoundUseCase(gameRepository),
-        ),
-        Provider<UpdateRoundUseCase>(
-          create: (_) => UpdateRoundUseCase(gameRepository),
-        ),
-        Provider<DeleteRoundUseCase>(
-          create: (_) => DeleteRoundUseCase(gameRepository),
-        ),
-      ],
-      child: const KapicuaApp(),
-    ),
+  return MultiProvider(
+    providers: [
+      Provider<GuestSession>.value(value: guestSession),
+      Provider<AuthRepository>.value(value: authRepository),
+      Provider<PlayerRepository>.value(value: playerRepository),
+      Provider<StatsRepository>.value(value: statsRepository),
+      Provider<GameRepository>.value(value: gameRepository),
+      Provider<AdminRepository>.value(value: adminRepository),
+      Provider<MonthlyOverrideRepository>.value(
+        value: monthlyOverrideRepository,
+      ),
+      Provider<GuestRepository>.value(value: guestRepository),
+      Provider<RulesRepository>.value(value: rulesRepository),
+      ChangeNotifierProvider<AuthController>.value(value: authController),
+      ChangeNotifierProvider<ThemeController>.value(value: themeController),
+      Provider<MergePlayersUseCase>(
+        create: (_) => MergePlayersUseCase(playerRepository),
+      ),
+      Provider<DeletePlayerPermanentlyUseCase>(
+        create: (_) => DeletePlayerPermanentlyUseCase(playerRepository),
+      ),
+      Provider<ApplyGameStatsUseCase>(
+        create: (_) => ApplyGameStatsUseCase(gameRepository),
+      ),
+      Provider<AddRoundUseCase>(create: (_) => AddRoundUseCase(gameRepository)),
+      Provider<UpdateRoundUseCase>(
+        create: (_) => UpdateRoundUseCase(gameRepository),
+      ),
+      Provider<DeleteRoundUseCase>(
+        create: (_) => DeleteRoundUseCase(gameRepository),
+      ),
+    ],
+    child: const KapicuaApp(),
   );
 }
 
