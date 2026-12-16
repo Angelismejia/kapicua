@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/utils/shared_latest_stream.dart';
 import '../../domain/entities/guest_session.dart';
 import '../../domain/entities/player_stat_entry.dart';
 import '../../domain/repositories/stats_repository.dart';
@@ -29,8 +30,34 @@ class FirestoreStatsRepository implements StatsRepository {
         );
   }
 
+  /// Qué espacio se está leyendo. Si cambia (el invitado se registra, o
+  /// se cierra sesión), lo que hubiera en caché es de otra persona y no
+  /// se puede reutilizar: se arranca de cero.
+  String get _scopeKey {
+    final session = _collections.session;
+    return session.isGuest ? 'guest:${session.guestUid}' : 'family';
+  }
+
+  SharedLatestStream<List<PlayerStatEntry>>? _allEntries;
+  String? _allEntriesScope;
+
+  /// La historia completa de la liga. La piden Inicio, Estadísticas y
+  /// Certificados, y las tres recibían su propia copia; ahora comparten
+  /// una sola lectura y un solo recorrido. Las tres necesitan la
+  /// historia entera de verdad: Certificados saca de aquí la lista de
+  /// meses con certificado y Estadísticas el selector de meses, así que
+  /// esto no se puede recortar por fecha.
   @override
   Stream<List<PlayerStatEntry>> watchAllStatEntries() {
+    final scope = _scopeKey;
+    if (_allEntries == null || _allEntriesScope != scope) {
+      _allEntriesScope = scope;
+      _allEntries = SharedLatestStream(_createAllStatEntries);
+    }
+    return _allEntries!.subscribe();
+  }
+
+  Stream<List<PlayerStatEntry>> _createAllStatEntries() {
     if (_collections.session.isGuest) return _watchGuestStatEntries();
     return _db.collectionGroup('statEntries').snapshots().map((snap) {
       return snap.docs
