@@ -16,10 +16,33 @@ class FirestorePlayerRepository implements PlayerRepository {
 
   @override
   Future<Player?> findPlayerByAuthUid(String uid) async {
-    final snap = await _collections.players
+    final query = _collections.players
         .where('authUid', isEqualTo: uid)
-        .limit(1)
-        .get();
+        .limit(1);
+
+    // Esta consulta es la que decide si se entra a la app, y con
+    // persistencia activada la ficha propia ya está guardada en el
+    // disco desde la sesión anterior. Aun así get() usa por defecto
+    // "servidor y si no caché": espera al servidor aunque la tenga a
+    // mano, y si la conexión tarda en levantarse la pantalla se queda
+    // en "Un momento..." hasta agotar los 25 s del gate. Por eso se
+    // mira primero la copia local.
+    //
+    // Solo se devuelve si la copia local trae la ficha. Una respuesta
+    // local vacía no significa que no exista: puede que todavía no se
+    // haya guardado en este dispositivo, así que en ese caso se sigue
+    // al servidor igual que antes.
+    try {
+      final local = await query.get(const GetOptions(source: Source.cache));
+      if (local.docs.isNotEmpty) {
+        final doc = local.docs.first;
+        return PlayerDto.fromMap(doc.id, doc.data());
+      }
+    } on FirebaseException {
+      // Sin nada guardado todavía en este dispositivo.
+    }
+
+    final snap = await query.get();
     if (snap.docs.isEmpty) return null;
     return PlayerDto.fromMap(snap.docs.first.id, snap.docs.first.data());
   }
