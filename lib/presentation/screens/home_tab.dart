@@ -16,6 +16,8 @@ import '../../domain/usecases/streaks.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/add_player_dialog.dart';
 import '../widgets/home_hero_header.dart';
+import '../widgets/certificate/certificate_widget.dart';
+import '../widgets/welcome_carousel.dart';
 import '../widgets/showcase_helper.dart';
 import 'active_game_screen.dart';
 import 'help_screen.dart';
@@ -61,29 +63,6 @@ extension _HomeColors on BuildContext {
   Color get homeTextColor => _isDark ? _kDarkText : _kTextColor;
   Color get homeMutedColor => _isDark ? _kDarkMuted : _kMutedText;
   Color get lightGreenBg => _isDark ? _kDarkLightGreen : _kLightGreen;
-}
-
-/// Decoración compartida por las tarjetas de Inicio: mismo radio, misma
-/// sombra muy suave y el mismo borde apenas visible, para que la
-/// pantalla se lea como un solo sistema y no como piezas sueltas.
-BoxDecoration _homeCardDecoration(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return BoxDecoration(
-    color: context.cardColor,
-    borderRadius: BorderRadius.circular(20),
-    border: Border.all(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.06)
-          : const Color(0xFFECEFE9),
-    ),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
-        blurRadius: 14,
-        offset: const Offset(0, 5),
-      ),
-    ],
-  );
 }
 
 class HomeTab extends StatefulWidget {
@@ -156,6 +135,99 @@ class _HomeTabState extends State<HomeTab> {
     super.dispose();
   }
 
+  /// La diapositiva del campeón del mes. Sale de los mismos datos que
+  /// ya están cargados — no se inventa nada ni se consulta de más. Si
+  /// todavía no hay nada registrado este mes, devuelve null y el
+  /// carrusel se queda con sus cuatro mensajes fijos.
+  SlideBienvenida? _slideCampeon(
+    List<PlayerStatEntry> entries,
+    List<Player> players,
+    Player? me,
+    bool isGuest,
+  ) {
+    // Quien entra sin cuenta juega suelto: no hay liga de la que ser
+    // campeón, así que tampoco tiene sentido mostrarle este mensaje.
+    if (isGuest) return null;
+
+    final ahora = DateTime.now();
+    final lider = computeMonthlyLeaderOrFallback(
+      entries,
+      players,
+      DateTime(ahora.year, ahora.month),
+    );
+    if (lider == null) return null;
+
+    final soyYo = me != null && lider.player.id == me.id;
+    final cerrado = lider.isMonthOver;
+    final nombre = lider.player.displayName;
+    final g = lider.wins;
+    final plural = g == 1 ? 'ganada' : 'ganadas';
+
+    final titulo = soyYo
+        ? (cerrado ? '¡Campeón del mes!' : '¡Vas de primero!')
+        : (cerrado ? '$nombre se llevó el mes' : '$nombre va de primero');
+
+    final descripcion = soyYo
+        ? 'Llevas $g $plural este mes. Ahora toca defender el puesto.'
+        : 'Lleva $g $plural este mes. Tú también puedes serlo: sigue jugando.';
+
+    return SlideBienvenida(
+      titulo: titulo,
+      descripcion: descripcion,
+      esCampeon: true,
+      // Estadísticas es siempre la pestaña 1, con cuenta o sin ella
+      // (ver MainShell); aquí además nunca llega un invitado.
+      textoAccion: 'Ver estadísticas',
+      alTocar: () => widget.onNavigateTab(1),
+    );
+  }
+
+  /// La diapositiva con el certificado del mes pasado. Se dibuja el
+  /// certificado de verdad (el mismo widget que usa Certificados), no
+  /// una foto, pero sobre la plantilla liviana: la de imprimir son
+  /// 1,2 MB y aquí se ve del tamaño de un sello.
+  SlideBienvenida? _slideCertificado(
+    List<PlayerStatEntry> entries,
+    List<Player> players,
+    Player? me,
+    bool isGuest,
+  ) {
+    // El invitado no tiene pestaña de Certificados a la que llevarlo.
+    if (isGuest) return null;
+
+    final ahora = DateTime.now();
+    final mesPasado = DateTime(ahora.year, ahora.month - 1);
+    final ganador = computeMonthlyLeaderOrFallback(entries, players, mesPasado);
+    // Solo con el mes ya cerrado: un certificado de un mes a medias no
+    // existe todavía, y el campeón aún podría cambiar.
+    if (ganador == null || !ganador.isMonthOver) return null;
+
+    // El certificado lleva el mes con año; la píldora no, que siempre
+    // es el mes pasado y así cabe mejor.
+    final mesConAno = DateFormat('MMMM yyyy', 'es').format(mesPasado);
+    final soloMes = DateFormat('MMMM', 'es').format(mesPasado);
+    final mesMinuscula = soloMes[0].toLowerCase() + soloMes.substring(1);
+    final soyYo = me != null && ganador.player.id == me.id;
+
+    return SlideBienvenida(
+      titulo: soyYo
+          ? '¡Ganaste $mesMinuscula! Este es tu certificado'
+          : 'Ganador de $mesMinuscula: ${ganador.player.displayName}',
+      soloTitulo: true,
+      desenfocar: false,
+      fondo: CertificateWidget(
+        winnerName: ganador.player.displayName,
+        monthLabel: mesConAno,
+        totalScore: ganador.certificateScore,
+        assetPath: 'assets/carrusel_certificado.webp',
+      ),
+      textoAccion: 'Ver certificado',
+      // Certificados es la pestaña 2 (ver MainShell); el invitado, que
+      // no la tiene, ya salió arriba.
+      alTocar: () => widget.onNavigateTab(2),
+    );
+  }
+
   String get _greetingPrefix {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Buenos días';
@@ -168,7 +240,9 @@ class _HomeTabState extends State<HomeTab> {
     final players = context.read<PlayerRepository>();
     final auth = context.watch<AuthController>();
     final isGuest = context.read<GuestSession>().isGuest;
-    final ligaIndex = isGuest ? 2 : 3;
+    // Las pestañas de MainShell son Inicio, Estadísticas, (Certificados),
+    // (Reglas) y Liga; las dos del medio no existen para el invitado.
+    final ligaIndex = isGuest ? 2 : 4;
 
     return StreamBuilder<List<Player>>(
       stream: _playersStream,
@@ -253,7 +327,7 @@ class _HomeTabState extends State<HomeTab> {
     bool hasNotifications,
     List<Player> activePlayers,
     PlayerRepository players,
-    List<String> championMessages,
+    List<_InfoMensaje> championMessages,
     List<Game> activeGames,
     Map<String, String> playerNames,
     int ligaIndex,
@@ -276,7 +350,10 @@ class _HomeTabState extends State<HomeTab> {
           // teléfono; con este hueco la última fila de acciones nunca
           // queda debajo de ella.
           padding: EdgeInsets.only(
-            bottom: 96 + MediaQuery.paddingOf(context).bottom,
+            // La barra de abajo mide 66; con 96 sobraban 30 px de
+            // blanco al final de la pantalla. 80 deja la holgura justa
+            // para que la última tarjeta no quede pegada a la barra.
+            bottom: 80 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             HomeHeroHeader(
@@ -304,20 +381,52 @@ class _HomeTabState extends State<HomeTab> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: WelcomeCarousel(
+                extras: [
+                  ?_slideCampeon(statEntries, activePlayers, me, isGuest),
+                  ?_slideCertificado(statEntries, activePlayers, me, isGuest),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _PlayersCard(
-                    totalPlayers: activePlayers.length,
-                    onAddPlayer: () => showAddPlayerDialog(context, players),
+                  _PlayCard(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const NewGameScreen()),
+                    ),
+                    showcaseKey: widget.tourNewGameKey,
                   ),
                   if (!isGuest) ...[
                     const SizedBox(height: 16),
                     _ChampionCarousel(messages: championMessages),
                   ],
-                  for (final game in activeGames) ...[
-                    const SizedBox(height: 16),
+                  // Las partidas sin terminar aparecían sin decir qué
+                  // eran; ahora llevan su rótulo, como las acciones.
+                  if (activeGames.isNotEmpty) ...[
+                    const SizedBox(height: 26),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        activeGames.length == 1
+                            ? 'Partida en curso'
+                            : 'Partidas en curso',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                          color: context.homeTextColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  for (final (i, game) in activeGames.indexed) ...[
+                    if (i > 0) const SizedBox(height: 12),
                     _ActiveGameCard(
                       targetScore: game.targetScore,
                       teamAName: game.teamAPlayerIds.isEmpty
@@ -354,16 +463,11 @@ class _HomeTabState extends State<HomeTab> {
                   const SizedBox(height: 14),
                   _QuickActionsGrid(
                     onAddPlayer: () => showAddPlayerDialog(context, players),
-                    onNewGame: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const NewGameScreen()),
-                    ),
                     onHistory: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const HistoryScreen()),
                     ),
                     onPlayers: () => widget.onNavigateTab(ligaIndex),
-                    newGameKey: widget.tourNewGameKey,
                     addPlayerKey: widget.tourAddPlayerKey,
                     historyKey: widget.tourHistoryKey,
                     playersKey: widget.tourPlayersKey,
@@ -409,7 +513,7 @@ class _HomeTabState extends State<HomeTab> {
       // real con nadie más — no tiene sentido hablarle de "quién va
       // ganando" ni de hitos de la liga.
       championMessages: isGuest
-          ? const <String>[]
+          ? const <_InfoMensaje>[]
           : _championMessages(statEntries, index, activePlayers, me, auth),
       notifications: _buildNotifications(
         me,
@@ -700,14 +804,14 @@ class _HomeTabState extends State<HomeTab> {
   /// noticia reciente), quién tiene el mejor porcentaje este mes, un
   /// mensaje personalizado, la racha de quien ve la app, comparaciones
   /// con el líder, un hito de la liga y el aniversario de la cuenta.
-  List<String> _championMessages(
+  List<_InfoMensaje> _championMessages(
     List<PlayerStatEntry> entries,
     StatEntryIndex index,
     List<Player> players,
     Player? me,
     AuthController auth,
   ) {
-    final messages = <String>[];
+    final messages = <_InfoMensaje>[];
     final now = DateTime.now();
     final thisMonth = DateTime(now.year, now.month);
 
@@ -716,7 +820,10 @@ class _HomeTabState extends State<HomeTab> {
       final lastWinner = computeMonthlyWinner(entries, players, lastMonth);
       if (lastWinner != null) {
         messages.add(
-          'El mes pasado se lo llevó ${lastWinner.player.displayName}',
+          _InfoMensaje([
+            _t('El mes pasado se lo llevó '),
+            _d(lastWinner.player.displayName),
+          ]),
         );
       }
       final lastSecondPlace = computeMonthlySecondPlace(
@@ -726,8 +833,11 @@ class _HomeTabState extends State<HomeTab> {
       );
       if (lastSecondPlace != null) {
         messages.add(
-          'El subcampeón del mes pasado fue '
-          '${lastSecondPlace.player.displayName} 🥈',
+          _InfoMensaje([
+            _t('El subcampeón del mes pasado fue '),
+            _d(lastSecondPlace.player.displayName),
+            _t(' 🥈'),
+          ]),
         );
       }
     }
@@ -746,9 +856,17 @@ class _HomeTabState extends State<HomeTab> {
       final isMeLeading = me != null && leader.player.id == me.id;
       messages.add(
         isMeLeading
-            ? '¡Vas de primero este mes! No aflojes'
-            : '${leader.player.displayName} va de primero este mes. '
-                  'Dale que el próximo puedes ser tú.',
+            ? const _InfoMensaje([
+                _Trozo('¡Vas de primero este mes!', dato: true),
+                _Trozo(' No aflojes.'),
+              ])
+            : _InfoMensaje([
+                _d(leader.player.displayName),
+                _t(
+                  ' va de primero este mes. Dale que el próximo puedes '
+                  'ser tú.',
+                ),
+              ]),
       );
     }
 
@@ -758,7 +876,11 @@ class _HomeTabState extends State<HomeTab> {
       final myStreak = index.currentWinStreak(me.id);
       if (myStreak >= 2) {
         messages.add(
-          'Llevas $myStreak ganadas seguidas, tu mejor racha del mes.',
+          _InfoMensaje([
+            _t('Llevas '),
+            _d('$myStreak ganadas seguidas'),
+            _t(', tu mejor racha del mes.'),
+          ]),
         );
       }
 
@@ -775,12 +897,23 @@ class _HomeTabState extends State<HomeTab> {
         final gap = leader.wins - myWins;
         if (gap == 0) {
           messages.add(
-            'Vas empatado con ${leader.player.displayName} este mes.',
+            _InfoMensaje([
+              _t('Vas empatado con '),
+              _d(leader.player.displayName),
+              _t(' este mes.'),
+            ]),
           );
         } else if (gap >= 1 && gap <= 3) {
           messages.add(
-            'Solo te faltan $gap ganada${gap == 1 ? '' : 's'} para '
-            'alcanzar a ${leader.player.displayName}.',
+            _InfoMensaje([
+              // "Solo te falta 1 ganada", no "te faltan 1": el verbo
+              // también cambia con el número.
+              _t(gap == 1 ? 'Solo te falta ' : 'Solo te faltan '),
+              _d('$gap ganada${gap == 1 ? '' : 's'}'),
+              _t(' para alcanzar a '),
+              _d(leader.player.displayName),
+              _t('.'),
+            ]),
           );
         }
       }
@@ -794,7 +927,13 @@ class _HomeTabState extends State<HomeTab> {
         )
         .length;
     if (entriesThisMonth >= 10) {
-      messages.add('Ya van $entriesThisMonth partidas jugadas este mes.');
+      messages.add(
+        _InfoMensaje([
+          _t('Ya van '),
+          _d('$entriesThisMonth partidas'),
+          _t(' jugadas este mes.'),
+        ]),
+      );
     }
 
     // Aniversario de la cuenta (cada mes cumplido, en el mismo día).
@@ -808,13 +947,19 @@ class _HomeTabState extends State<HomeTab> {
         if (totalMonths % 12 == 0) {
           final years = totalMonths ~/ 12;
           messages.add(
-            'Hoy se cumplen $years año${years == 1 ? '' : 's'} jugando '
-            'en Kapicua.',
+            _InfoMensaje([
+              _t('Hoy se cumplen '),
+              _d('$years año${years == 1 ? '' : 's'}'),
+              _t(' jugando en Kapicua.'),
+            ]),
           );
         } else {
           messages.add(
-            'Hoy se cumplen $totalMonths mes${totalMonths == 1 ? '' : 'es'} '
-            'jugando en Kapicua.',
+            _InfoMensaje([
+              _t('Hoy se cumplen '),
+              _d('$totalMonths mes${totalMonths == 1 ? '' : 'es'}'),
+              _t(' jugando en Kapicua.'),
+            ]),
           );
         }
       }
@@ -824,10 +969,57 @@ class _HomeTabState extends State<HomeTab> {
   }
 }
 
+/// Decoración compartida por las tarjetas de Inicio: mismo radio, misma
+/// sombra muy suave y el mismo borde apenas visible, para que la
+/// pantalla se lea como un solo sistema y no como piezas sueltas.
+BoxDecoration _homeCardDecoration(BuildContext context) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return BoxDecoration(
+    color: context.cardColor,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.06)
+          : const Color(0xFFECEFE9),
+    ),
+    boxShadow: [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.04),
+        blurRadius: 14,
+        offset: const Offset(0, 5),
+      ),
+    ],
+  );
+}
+
+/// Un mensaje informativo de Inicio partido en trozos, para poder poner
+/// en negrita solo el dato (el nombre, la cantidad) y no la frase
+/// entera. Antes eran String sueltos y no había dónde agarrarse.
+class _InfoMensaje {
+  final List<_Trozo> trozos;
+
+  const _InfoMensaje(this.trozos);
+
+  /// El mensaje en texto plano: sirve de clave para las animaciones y
+  /// para comparar si la lista cambió de verdad.
+  String get plano => trozos.map((t) => t.texto).join();
+}
+
+class _Trozo {
+  final String texto;
+  final bool dato;
+
+  const _Trozo(this.texto, {this.dato = false});
+}
+
+/// Atajos para que armar un mensaje se lea como la frase que es.
+_Trozo _t(String texto) => _Trozo(texto);
+_Trozo _d(String dato) => _Trozo(dato, dato: true);
+
 /// Lo que Inicio saca de recorrer la historia de la liga: se calcula de
 /// una sola vez y se reusa mientras los datos no cambien.
 class _HomeInsights {
-  final List<String> championMessages;
+  final List<_InfoMensaje> championMessages;
   final List<_Notification> notifications;
 
   const _HomeInsights({
@@ -836,117 +1028,153 @@ class _HomeInsights {
   });
 }
 
-/// Recuadro destacado en Inicio que rota solo entre varios mensajes
-/// (campeón del mes pasado, quién tiene mejor porcentaje, mensaje
-/// personalizado) cada pocos segundos, en vez de mostrar un solo dato
-/// fijo.
-/// Tarjeta de la liga: cuántos jugadores activos hay y el atajo para
-/// agregar uno. Va justo debajo del encabezado.
-class _PlayersCard extends StatelessWidget {
-  final int totalPlayers;
-  final VoidCallback onAddPlayer;
+/// Lo primero que se ve bajo el carrusel. Es la misma tarjeta de antes
+/// —fondo blanco, icono sobre verde pastel, botón verde a la derecha—,
+/// pero en vez de contar jugadores registrados, un dato que no llevaba
+/// a ninguna parte, invita a lo que casi siempre se viene a hacer.
+class _PlayCard extends StatelessWidget {
+  final VoidCallback onTap;
+  final GlobalKey? showcaseKey;
 
-  const _PlayersCard({required this.totalPlayers, required this.onAddPlayer});
+  const _PlayCard({required this.onTap, this.showcaseKey});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: _homeCardDecoration(context),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: context.lightGreenBg,
-              borderRadius: BorderRadius.circular(14),
+    return maybeShowcase(
+      key: showcaseKey,
+      title: 'Inicia una nueva partida',
+      description:
+          'Así se juega: elige Casa vs Visita (y quiénes juegan en cada '
+          'equipo), pon la meta de puntos, y después de cada ronda anota '
+          'cuánto sacó cada lado. Puedes editar o borrar una ronda si te '
+          'equivocas. Al llegar a la meta, la partida se guarda sola en el '
+          'historial y en las estadísticas de cada jugador.',
+      child: LayoutBuilder(
+        builder: (context, cajas) {
+          // En 320 y 360 px el texto se quedaba sin sitio entre el
+          // icono y el botón y se cortaba a media palabra. Aquí todo
+          // —relleno, icono, separaciones y cuerpo de letra— encoge un
+          // punto en las pantallas angostas, y aun así los textos
+          // pueden envolver las líneas que hagan falta: nada se recorta.
+          final estrecho = cajas.maxWidth < 370;
+          final rellenoH = estrecho ? 14.0 : 18.0;
+          final rellenoV = estrecho ? 13.0 : 16.0;
+          final icono = estrecho ? 40.0 : 46.0;
+          final separaIcono = estrecho ? 10.0 : 14.0;
+          final separaBoton = estrecho ? 8.0 : 12.0;
+          final cuerpoTitulo = estrecho ? 15.0 : 16.0;
+          final cuerpoDesc = estrecho ? 11.5 : 12.5;
+          final rellenoBoton = estrecho ? 10.0 : 13.0;
+
+          return Container(
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(
+              horizontal: rellenoH,
+              vertical: rellenoV,
             ),
-            child: const Icon(
-              Icons.groups_rounded,
-              size: 24,
-              color: _kPrimaryGreen,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            decoration: _homeCardDecoration(context),
+            child: Row(
               children: [
-                Text(
-                  '$totalPlayers',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 28,
-                    height: 1.05,
-                    color: context.homeTextColor,
+                Container(
+                  width: icono,
+                  height: icono,
+                  decoration: BoxDecoration(
+                    color: context.lightGreenBg,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.groups_rounded,
+                    size: estrecho ? 21 : 24,
+                    color: _kPrimaryGreen,
                   ),
                 ),
-                // Se encoge sola antes que partirse en dos líneas: a
-                // 360 y 390 px "Jugadores registrados" no cabía y
-                // desbalanceaba la tarjeta.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Jugadores registrados',
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontSize: 13,
-                      color: context.homeMutedColor,
+                SizedBox(width: separaIcono),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Sin maxLines a propósito: antes que recortar una
+                      // palabra, el texto baja de línea y la tarjeta
+                      // crece lo que haga falta.
+                      Text(
+                        'Inicia una nueva partida',
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.w700,
+                          fontSize: cuerpoTitulo,
+                          height: 1.2,
+                          color: context.homeTextColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Elige tus jugadores y que comience el juego.',
+                        style: TextStyle(
+                          fontFamily: 'DMSans',
+                          fontWeight: FontWeight.w400,
+                          fontSize: cuerpoDesc,
+                          height: 1.3,
+                          color: context.homeMutedColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: separaBoton),
+                _ScaleOnTap(
+                  onTap: onTap,
+                  child: Container(
+                    height: 44,
+                    padding: EdgeInsets.symmetric(horizontal: rellenoBoton),
+                    decoration: BoxDecoration(
+                      color: _kPrimaryGreen,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Center(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // play_circle_fill_rounded y no
+                          // play_arrow_rounded: esta segunda sale en
+                          // blanco con el MaterialIcons que trae
+                          // Flutter 3.44 (el códepoint está en el tipo
+                          // de letra, pero el dibujo viene vacío).
+                          Icon(
+                            Icons.play_circle_fill_rounded,
+                            color: Colors.white,
+                            size: estrecho ? 17 : 19,
+                          ),
+                          SizedBox(width: estrecho ? 4 : 5),
+                          Text(
+                            'Jugar',
+                            style: TextStyle(
+                              fontFamily: 'Poppins',
+                              fontWeight: FontWeight.w600,
+                              fontSize: estrecho ? 13 : 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-          // Aire entre el texto y el botón: sin esto "Jugadores
-          // registrados" quedaba pegado al borde de "Agregar".
-          const SizedBox(width: 12),
-          _ScaleOnTap(
-            onTap: onAddPlayer,
-            // Se ajusta al contenido (en vez de un ancho fijo) para que
-            // no se coma el espacio de la columna de la izquierda en
-            // teléfonos angostos.
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              decoration: BoxDecoration(
-                color: _kPrimaryGreen,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add_rounded, color: Colors.white, size: 19),
-                    SizedBox(width: 5),
-                    Text(
-                      'Agregar',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 }
 
+/// Recuadro destacado en Inicio que rota solo entre varios mensajes
+/// (campeón del mes pasado, quién tiene mejor porcentaje, mensaje
+/// personalizado) cada pocos segundos, en vez de mostrar un solo dato
+/// fijo.
 class _ChampionCarousel extends StatefulWidget {
-  final List<String> messages;
+  final List<_InfoMensaje> messages;
 
   const _ChampionCarousel({required this.messages});
 
@@ -957,9 +1185,10 @@ class _ChampionCarousel extends StatefulWidget {
 class _ChampionCarouselState extends State<_ChampionCarousel> {
   int _index = 0;
   Timer? _timer;
-  late List<String> _order = _shuffled(widget.messages);
+  late List<_InfoMensaje> _order = _shuffled(widget.messages);
 
-  List<String> _shuffled(List<String> input) => [...input]..shuffle();
+  List<_InfoMensaje> _shuffled(List<_InfoMensaje> input) =>
+      [...input]..shuffle();
 
   @override
   void didChangeDependencies() {
@@ -982,7 +1211,8 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
     super.didUpdateWidget(oldWidget);
     // Solo se vuelve a barajar si el contenido realmente cambió (no en
     // cada actualización de Firestore), para no interrumpir la rotación.
-    if (widget.messages.join('|') != oldWidget.messages.join('|')) {
+    if (widget.messages.map((m) => m.plano).join('|') !=
+        oldWidget.messages.map((m) => m.plano).join('|')) {
       _order = _shuffled(widget.messages);
       _index = 0;
     }
@@ -1001,14 +1231,33 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
     super.dispose();
   }
 
+  /// DM Sans y 13 px, solo aquí: es el único sitio de Kapicúa donde el
+  /// texto es un dato que se lee, no un rótulo. El resto de la app
+  /// sigue en Poppins.
+  ///
+  /// El #263522 es para el tema claro. En el oscuro la tarjeta pasa a
+  /// verde oscuro y ese color da 1,05:1 contra el fondo — ilegible —,
+  /// así que ahí se usa el mismo gris claro que el resto de Inicio.
+  static TextStyle _base(BuildContext context) => TextStyle(
+    fontFamily: 'DMSans',
+    fontSize: 13,
+    height: 1.4,
+    color: Theme.of(context).brightness == Brightness.dark
+        ? _kDarkText
+        : const Color(0xFF263522),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final text = _order.isEmpty
-        ? 'Aún sin datos este mes'
+    final mensaje = _order.isEmpty
+        ? const _InfoMensaje([_Trozo('Aún sin datos este mes')])
         : _order[_index % _order.length];
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      // Más compacta que antes (era 18 por los cuatro lados): el texto
+      // bajó de 20 px a 13 y la tarjeta no necesita tanto aire.
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
         color: context.lightGreenBg,
         borderRadius: BorderRadius.circular(20),
@@ -1018,22 +1267,34 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 400),
-              child: Text(
-                text,
-                key: ValueKey(text),
-                style: TextStyle(
-                  fontFamily: 'Poppins',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 20,
-                  color: context.homeTextColor,
+              // Sin esto los dos mensajes se pisan mientras se funden.
+              layoutBuilder: (actual, anteriores) => Stack(
+                alignment: Alignment.centerLeft,
+                children: [...anteriores, ?actual],
+              ),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    for (final trozo in mensaje.trozos)
+                      TextSpan(
+                        text: trozo.texto,
+                        style: TextStyle(
+                          fontWeight: trozo.dato
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                        ),
+                      ),
+                  ],
                 ),
+                key: ValueKey(mensaje.plano),
+                style: _base(context),
               ),
             ),
           ),
           const SizedBox(width: 12),
           const Icon(
             Icons.emoji_events_rounded,
-            size: 52,
+            size: 40,
             color: _kSecondaryGreen,
           ),
         ],
@@ -1143,20 +1404,16 @@ class _ActiveGameCard extends StatelessWidget {
 
 class _QuickActionsGrid extends StatelessWidget {
   final VoidCallback onAddPlayer;
-  final VoidCallback onNewGame;
   final VoidCallback onHistory;
   final VoidCallback onPlayers;
-  final GlobalKey? newGameKey;
   final GlobalKey? addPlayerKey;
   final GlobalKey? historyKey;
   final GlobalKey? playersKey;
 
   const _QuickActionsGrid({
     required this.onAddPlayer,
-    required this.onNewGame,
     required this.onHistory,
     required this.onPlayers,
-    this.newGameKey,
     this.addPlayerKey,
     this.historyKey,
     this.playersKey,
@@ -1171,26 +1428,16 @@ class _QuickActionsGrid extends StatelessWidget {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
+      // Tres en una fila: jugar salió de aquí y subió a su propia
+      // tarjeta, y con tres botones una rejilla de dos columnas dejaba
+      // un hueco suelto abajo.
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+        crossAxisCount: 3,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        mainAxisExtent: 100,
+        mainAxisExtent: 96,
       ),
       children: [
-        _QuickActionButton(
-          icon: Icons.add_circle_outline_rounded,
-          label: 'Nueva partida',
-          onTap: onNewGame,
-          showcaseKey: newGameKey,
-          showcaseDescription:
-              'Así se juega: elige Casa vs Visita (y quiénes juegan en cada '
-              'equipo), pon la meta de puntos, y después de cada ronda '
-              'anota cuánto sacó cada lado. Puedes editar o borrar una '
-              'ronda si te equivocas. Al llegar a la meta, la partida se '
-              'guarda sola en el historial y en las estadísticas de cada '
-              'jugador.',
-        ),
         _QuickActionButton(
           icon: Icons.person_add_alt_1_rounded,
           label: 'Agregar jugador',
@@ -1256,15 +1503,25 @@ class _QuickActionButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(icon, size: 26, color: _kPrimaryGreen),
-                  const SizedBox(height: 7),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Poppins',
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: context.homeTextColor,
+                  const SizedBox(height: 6),
+                  // Alto fijo de dos líneas: unas etiquetas caben en
+                  // una y otras no, y sin esto los iconos quedaban a
+                  // distinta altura de un botón a otro.
+                  SizedBox(
+                    height: 34,
+                    child: Center(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontFamily: 'Poppins',
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                          height: 1.2,
+                          color: context.homeTextColor,
+                        ),
+                      ),
                     ),
                   ),
                 ],

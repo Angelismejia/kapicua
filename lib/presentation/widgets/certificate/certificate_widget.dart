@@ -9,11 +9,18 @@ class CertificateWidget extends StatelessWidget {
   final String monthLabel;
   final int totalScore;
 
+  /// La plantilla de fondo. Por omisión la grande, que es la que hay que
+  /// usar para imprimir y exportar. El carrusel de Inicio pasa la
+  /// liviana: ahí el certificado se ve del tamaño de un sello y la
+  /// grande son 1,2 MB que retrasarían la carga de Inicio.
+  final String assetPath;
+
   const CertificateWidget({
     super.key,
     required this.winnerName,
     required this.monthLabel,
     required this.totalScore,
+    this.assetPath = 'assets/certificado.png',
   });
 
   @override
@@ -31,7 +38,7 @@ class CertificateWidget extends StatelessWidget {
       child: Stack(
         children: [
           Image.asset(
-            'assets/certificado.png',
+            assetPath,
             width: CertificatePositions.canvasWidth,
             height: CertificatePositions.canvasHeight,
             fit: BoxFit.fill,

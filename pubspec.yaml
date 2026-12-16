@@ -87,6 +87,11 @@ flutter:
     - assets/subcampeon.png
     - assets/sticker_logo.png
     - assets/sticker_fichas.png
+    - assets/carrusel_mesa.webp
+    - assets/carrusel_fichas.webp
+    - assets/carrusel_mesa_amigos.webp
+    - assets/carrusel_colores.webp
+    - assets/carrusel_certificado.webp
 
   fonts:
     - family: AlexBrush
@@ -96,6 +101,14 @@ flutter:
       fonts:
         - asset: assets/fonts/AlegreyaSans-Regular.ttf
         - asset: assets/fonts/AlegreyaSans-Bold.ttf
+          weight: 700
+    # Solo para los mensajes informativos de Inicio. Son las dos
+    # instancias estáticas (400 y 700) de la variable de Google,
+    # recortadas al alfabeto latino: 28 KB cada una en vez de 240.
+    - family: DMSans
+      fonts:
+        - asset: assets/fonts/DMSans-Regular.ttf
+        - asset: assets/fonts/DMSans-Bold.ttf
           weight: 700
     - family: Poppins
       fonts:

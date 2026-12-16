@@ -28,6 +28,15 @@ class HeroPalette {
 ///
 /// No decide nada por su cuenta: el saludo, el nombre y las acciones se
 /// los pasa [HomeTab], que es quien conoce los datos reales.
+/// Aire sobre el logo, además de lo que ya reserva el sistema
+/// (la muesca o la barra de estado). Sin esto el logo y los iconos
+/// quedaban pegados al borde de arriba.
+///
+/// Lo usan dos sitios a la vez: el relleno del encabezado y el anclaje
+/// del sticker de fichas. Si se cambian por separado, el sticker se
+/// despega de la fila de iconos.
+const double _kAireSuperior = 16;
+
 class HomeHeroHeader extends StatefulWidget {
   /// "Buenos días" / "Buenas tardes" / "Buenas noches", ya resuelto por
   /// quien lo usa según la hora.
@@ -212,7 +221,7 @@ class _HomeHeroHeaderState extends State<HomeHeroHeader>
             // Justo debajo de la fila de iconos. Entre este tope y su
             // tamaño, el sticker queda contenido en el encabezado: no
             // puede subir hasta la campana ni bajar hasta la tarjeta.
-            top: topInset + 2 + logoHeight + 2,
+            top: topInset + _kAireSuperior + logoHeight + 2,
             right: tilesRight,
             child: ExcludeSemantics(
               child: IgnorePointer(
@@ -259,7 +268,7 @@ class _HomeHeroHeaderState extends State<HomeHeroHeader>
         child: Padding(
           // El relleno de abajo deja sitio para las dos ondas, para que
           // el texto nunca quede cortado por la curva.
-          padding: EdgeInsets.fromLTRB(16, topInset + 2, 12, 56),
+          padding: EdgeInsets.fromLTRB(16, topInset + _kAireSuperior, 12, 56),
           child: FadeTransition(
             opacity: fade,
             child: SlideTransition(
