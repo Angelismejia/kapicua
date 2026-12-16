@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -76,7 +77,9 @@ class _GuestOrFamilyGateState extends State<GuestOrFamilyGate> {
   }
 
   void _startLookup() {
-    debugPrint('[AuthGate] Consultando si es invitado (uid=${widget.uid})');
+    if (kDebugMode) {
+      debugPrint('[AuthGate] Consultando si es invitado');
+    }
     _guestFuture = context
         .read<GuestRepository>()
         .hasGuestProfile(widget.uid)
@@ -101,21 +104,27 @@ class _GuestOrFamilyGateState extends State<GuestOrFamilyGate> {
           return _loadingScaffold();
         }
         if (guestSnapshot.hasError) {
-          debugPrint(
-            '[AuthGate] Error buscando invitado: ${guestSnapshot.error}',
-          );
+          if (kDebugMode) {
+            debugPrint(
+              '[AuthGate] Error buscando invitado: ${guestSnapshot.error}',
+            );
+          }
           return _errorScaffold(
             'No se pudo conectar. Revisa tu conexión e intenta de nuevo.',
             () => setState(_startLookup),
           );
         }
         if (guestSnapshot.data == true) {
-          debugPrint('[AuthGate] Es invitado, mostrando Inicio');
+          if (kDebugMode) {
+            debugPrint('[AuthGate] Es invitado, mostrando Inicio');
+          }
           guestSession.isGuest = true;
           guestSession.guestUid = widget.uid;
           return const MainShell();
         }
-        debugPrint('[AuthGate] No es invitado, mostrando PIN familiar');
+        if (kDebugMode) {
+          debugPrint('[AuthGate] No es invitado, mostrando PIN familiar');
+        }
         return const FamilyGateScreen();
       },
     );
@@ -146,9 +155,9 @@ class _PlayerLookupGateState extends State<PlayerLookupGate> {
   }
 
   void _startLookup() {
-    debugPrint(
-      '[AuthGate] Consultando perfil en Firestore (uid=${widget.uid})',
-    );
+    if (kDebugMode) {
+      debugPrint('[AuthGate] Consultando perfil en Firestore');
+    }
     _playerFuture = context
         .read<PlayerRepository>()
         .findPlayerByAuthUid(widget.uid)
@@ -173,20 +182,26 @@ class _PlayerLookupGateState extends State<PlayerLookupGate> {
           return _loadingScaffold();
         }
         if (playerSnapshot.hasError) {
-          debugPrint(
-            '[AuthGate] Error buscando perfil: ${playerSnapshot.error}',
-          );
+          if (kDebugMode) {
+            debugPrint(
+              '[AuthGate] Error buscando perfil: ${playerSnapshot.error}',
+            );
+          }
           return _errorScaffold(
             'No se pudo conectar. Revisa tu conexión e intenta de nuevo.',
             () => setState(_startLookup),
           );
         }
         if (playerSnapshot.data != null) {
-          debugPrint('[AuthGate] Perfil recibido, mostrando Inicio');
+          if (kDebugMode) {
+            debugPrint('[AuthGate] Perfil recibido, mostrando Inicio');
+          }
           guestSession.isGuest = false;
           return const MainShell();
         }
-        debugPrint('[AuthGate] Sin perfil vinculado todavía');
+        if (kDebugMode) {
+          debugPrint('[AuthGate] Sin perfil vinculado todavía');
+        }
         return GuestOrFamilyGate(uid: widget.uid);
       },
     );

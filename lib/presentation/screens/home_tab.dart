@@ -284,10 +284,21 @@ class _HomeTabState extends State<HomeTab> {
             return StreamBuilder<List<PlayerStatEntry>>(
               stream: _statEntriesStream,
               builder: (context, entriesSnap) {
-                if (!entriesSnap.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final statEntries = entriesSnap.data ?? [];
+                // Ya no se espera aquí. Leer la historia completa de la
+                // liga tarda un par de segundos y antes Inicio entero
+                // se quedaba en blanco mientras tanto, aunque el
+                // carrusel, la tarjeta de jugar y las acciones rápidas
+                // no dependan de ella. Ahora la pantalla sale de una y
+                // lo único que llega con retraso es la tarjeta de
+                // mensajes.
+                //
+                // La consulta no se recorta por fecha a propósito: las
+                // notificaciones cuentan las ganadas de toda la vida y
+                // cuándo fue la última, así que con dos meses darían
+                // números equivocados, que es peor que esperar.
+                final cargandoHistoria = !entriesSnap.hasData;
+                final statEntries =
+                    entriesSnap.data ?? const <PlayerStatEntry>[];
                 final insights = _resolveInsights(
                   statEntries,
                   activePlayers,
@@ -311,6 +322,7 @@ class _HomeTabState extends State<HomeTab> {
                   ligaIndex,
                   auth,
                   statEntries,
+                  cargandoHistoria,
                 );
               },
             );
@@ -333,6 +345,7 @@ class _HomeTabState extends State<HomeTab> {
     int ligaIndex,
     AuthController auth,
     List<PlayerStatEntry> statEntries,
+    bool cargandoHistoria,
   ) {
     // El encabezado va a sangre (sin margen lateral) para que la onda
     // llegue hasta los bordes; el resto del contenido lleva su propio
@@ -385,8 +398,10 @@ class _HomeTabState extends State<HomeTab> {
               child: WelcomeCarousel(
                 esInvitado: isGuest,
                 extras: [
-                  ?_slideCampeon(statEntries, activePlayers, me, isGuest),
-                  ?_slideCertificado(statEntries, activePlayers, me, isGuest),
+                  if (!cargandoHistoria) ...[
+                    ?_slideCampeon(statEntries, activePlayers, me, isGuest),
+                    ?_slideCertificado(statEntries, activePlayers, me, isGuest),
+                  ],
                 ],
               ),
             ),
@@ -404,7 +419,10 @@ class _HomeTabState extends State<HomeTab> {
                   ),
                   if (!isGuest) ...[
                     const SizedBox(height: 16),
-                    _ChampionCarousel(messages: championMessages),
+                    _ChampionCarousel(
+                      messages: championMessages,
+                      cargando: cargandoHistoria,
+                    ),
                   ],
                   // Las partidas sin terminar aparecían sin decir qué
                   // eran; ahora llevan su rótulo, como las acciones.
@@ -1177,7 +1195,11 @@ class _PlayCard extends StatelessWidget {
 class _ChampionCarousel extends StatefulWidget {
   final List<_InfoMensaje> messages;
 
-  const _ChampionCarousel({required this.messages});
+  /// La historia de la liga todavía viene en camino. Se dice, en vez de
+  /// afirmar "aún sin datos este mes", que sería mentira a medias.
+  final bool cargando;
+
+  const _ChampionCarousel({required this.messages, this.cargando = false});
 
   @override
   State<_ChampionCarousel> createState() => _ChampionCarouselState();
@@ -1250,9 +1272,11 @@ class _ChampionCarouselState extends State<_ChampionCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final mensaje = _order.isEmpty
-        ? const _InfoMensaje([_Trozo('Aún sin datos este mes')])
-        : _order[_index % _order.length];
+    final mensaje = _order.isNotEmpty
+        ? _order[_index % _order.length]
+        : widget.cargando
+        ? const _InfoMensaje([_Trozo('Contando tus partidas…')])
+        : const _InfoMensaje([_Trozo('Aún sin datos este mes')]);
 
     return Container(
       width: double.infinity,
