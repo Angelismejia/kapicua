@@ -57,20 +57,76 @@ class FirestoreStatsRepository implements StatsRepository {
     return _allEntries!.subscribe();
   }
 
+  SharedLatestStream<List<PlayerStatEntry>>? _recentEntries;
+  String? _recentScope;
+  DateTime? _recentSince;
+
+  @override
+  Stream<List<PlayerStatEntry>> watchRecentStatEntries(DateTime desde) {
+    final scope = _scopeKey;
+    if (_recentEntries == null ||
+        _recentScope != scope ||
+        _recentSince != desde) {
+      _recentScope = scope;
+      _recentSince = desde;
+      _recentEntries = SharedLatestStream(
+        () => _createRecentStatEntries(desde),
+      );
+    }
+    return _recentEntries!.subscribe();
+  }
+
+  Stream<List<PlayerStatEntry>> _createRecentStatEntries(
+    DateTime desde,
+  ) async* {
+    // El invitado tiene cuatro cosas contadas: no vale la pena
+    // recortarle nada, y así se reusa un camino ya probado.
+    if (_collections.session.isGuest) {
+      yield* _watchGuestStatEntries();
+      return;
+    }
+    try {
+      yield* _db
+          .collectionGroup('statEntries')
+          .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(desde))
+          .snapshots()
+          .map(_mapearEntradas);
+    } catch (_) {
+      // Red de seguridad: esta consulta necesita el índice de grupo
+      // sobre createdAt. Si faltara, se vuelve a la historia completa
+      // en vez de dejar Inicio sin datos.
+      yield* _createAllStatEntries();
+    }
+  }
+
+  List<PlayerStatEntry> _mapearEntradas(
+    QuerySnapshot<Map<String, dynamic>> snap,
+  ) {
+    return snap.docs
+        // La consulta "collection group" busca en TODA la base, así que
+        // también trae lo de los espacios de invitados — eso no es
+        // parte de la liga de la familia.
+        .where((d) => !d.reference.path.startsWith('guestSpaces/'))
+        .map((d) {
+          final playerId = d.reference.parent.parent!.id;
+          return PlayerStatEntryDto.fromMap(d.id, playerId, d.data());
+        })
+        .toList();
+  }
+
+  @override
+  Future<int> countPlayerWins(String playerId) async {
+    final snap = await _collections
+        .statEntries(playerId)
+        .where('isWin', isEqualTo: true)
+        .count()
+        .get();
+    return snap.count ?? 0;
+  }
+
   Stream<List<PlayerStatEntry>> _createAllStatEntries() {
     if (_collections.session.isGuest) return _watchGuestStatEntries();
-    return _db.collectionGroup('statEntries').snapshots().map((snap) {
-      return snap.docs
-          // La consulta "collection group" busca en TODA la base, así
-          // que también trae lo de los espacios de invitados — eso no
-          // es parte de la liga de la familia.
-          .where((d) => !d.reference.path.startsWith('guestSpaces/'))
-          .map((d) {
-            final playerId = d.reference.parent.parent!.id;
-            return PlayerStatEntryDto.fromMap(d.id, playerId, d.data());
-          })
-          .toList();
-    });
+    return _db.collectionGroup('statEntries').snapshots().map(_mapearEntradas);
   }
 
   /// Un invitado no puede usar la consulta "collection group" (esa trae

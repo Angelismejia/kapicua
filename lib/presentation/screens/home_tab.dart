@@ -103,6 +103,12 @@ class _HomeTabState extends State<HomeTab> {
   late final Stream<List<Player>> _playersStream;
   late final Stream<List<Game>> _activeGamesStream;
   late final Stream<List<PlayerStatEntry>> _statEntriesStream;
+  // Las ganadas de toda la vida de quien está dentro. Se preguntan una
+  // vez por jugador con una consulta de conteo, en vez de salir de
+  // recorrer la historia entera, que ya no se lee aquí.
+  int? _victoriasDeMi;
+  String? _victoriasDeQuien;
+  int? _insightsVictorias;
 
   // Los mensajes del carrusel y las notificaciones salen de recorrer la
   // historia entera de la liga varias veces. Antes se recalculaban en
@@ -124,7 +130,15 @@ class _HomeTabState extends State<HomeTab> {
     super.initState();
     _playersStream = context.read<PlayerRepository>().watchAllPlayers();
     _activeGamesStream = context.read<GameRepository>().watchActiveGames();
-    _statEntriesStream = context.read<StatsRepository>().watchAllStatEntries();
+    // Desde el primero del mes pasado. Es todo lo que Inicio enseña: el
+    // campeón de este mes, el certificado del anterior, las rachas y los
+    // mensajes. La historia entera la siguen leyendo Estadísticas y
+    // Certificados, pero solo cuando se abren.
+    final ahora = DateTime.now();
+    _statEntriesStream = context.read<StatsRepository>().watchRecentStatEntries(
+      DateTime(ahora.year, ahora.month - 1),
+    );
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _opacity = 1);
     });
@@ -240,9 +254,9 @@ class _HomeTabState extends State<HomeTab> {
     final players = context.read<PlayerRepository>();
     final auth = context.watch<AuthController>();
     final isGuest = context.read<GuestSession>().isGuest;
-    // Las pestañas de MainShell son Inicio, Estadísticas, (Certificados),
-    // (Reglas) y Liga; las dos del medio no existen para el invitado.
-    final ligaIndex = isGuest ? 2 : 4;
+    // Las pestañas de MainShell son Inicio, Estadísticas, Certificados,
+    // (Reglas) y Liga; solo Reglas falta para el invitado.
+    final ligaIndex = isGuest ? 3 : 4;
 
     return StreamBuilder<List<Player>>(
       stream: _playersStream,
@@ -299,6 +313,10 @@ class _HomeTabState extends State<HomeTab> {
                 final cargandoHistoria = !entriesSnap.hasData;
                 final statEntries =
                     entriesSnap.data ?? const <PlayerStatEntry>[];
+                // Se pide el total de ganadas en cuanto se sabe quién
+                // entró; no se puede hacer antes porque "me" sale de
+                // cruzar la sesión con la lista de jugadores.
+                _asegurarVictorias(me);
                 final insights = _resolveInsights(
                   statEntries,
                   activePlayers,
@@ -500,6 +518,26 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
+  /// Pide el total de ganadas la primera vez que se sabe quién entró, y
+  /// solo otra vez si cambia de persona. Mientras no haya respuesta, el
+  /// aviso que lo usa simplemente no sale: mejor callar que dar un
+  /// número equivocado.
+  void _asegurarVictorias(Player? me) {
+    if (me == null || _victoriasDeQuien == me.id) return;
+    _victoriasDeQuien = me.id;
+    _victoriasDeMi = null;
+    context
+        .read<StatsRepository>()
+        .countPlayerWins(me.id)
+        .then((n) {
+          if (!mounted || _victoriasDeQuien != me.id) return;
+          setState(() => _victoriasDeMi = n);
+        })
+        .catchError((_) {
+          // Si la consulta falla, el aviso se queda sin salir y ya está.
+        });
+  }
+
   /// Devuelve los mensajes y notificaciones ya calculados si nada de lo
   /// que dependen cambió desde la última vez; si no, los vuelve a
   /// calcular una sola vez y los guarda. Los streams de Firestore
@@ -520,6 +558,7 @@ class _HomeTabState extends State<HomeTab> {
         identical(activePlayers, _insightsPlayers) &&
         me?.id == _insightsMeId &&
         isGuest == _insightsIsGuest &&
+        _victoriasDeMi == _insightsVictorias &&
         today == _insightsDay) {
       return cached;
     }
@@ -545,6 +584,7 @@ class _HomeTabState extends State<HomeTab> {
     );
 
     _insights = fresh;
+    _insightsVictorias = _victoriasDeMi;
     _insightsEntries = statEntries;
     _insightsPlayers = activePlayers;
     _insightsMeId = me?.id;
@@ -645,7 +685,11 @@ class _HomeTabState extends State<HomeTab> {
       // es la más reciente — mismo criterio que antes, pero sin volver a
       // filtrar y ordenar la historia completa.
       final myHistory = index.forPlayer(me.id);
-      final myTotalWins = index.totalWins(me.id);
+      // De las ganadas de toda la vida ya no se puede saber recorriendo
+      // la lista: aquí solo están las de los dos últimos meses. El
+      // total viene de la consulta de conteo, y si todavía no llegó el
+      // aviso se calla en vez de decir un número a medias.
+      final myTotalWins = _victoriasDeMi;
       PlayerStatEntry? lastWin;
       for (final e in myHistory) {
         if (e.isWin) {
@@ -653,25 +697,25 @@ class _HomeTabState extends State<HomeTab> {
           break;
         }
       }
-      if (lastWin != null) {
-        final daysSince = DateTime.now().difference(lastWin.createdAt).inDays;
-        if (daysSince <= 7) {
-          notifications.add(
-            const _Notification(
-              icon: Icons.emoji_events_rounded,
-              message: '¡Ganaste una partida esta semana! Sigue así.',
-            ),
-          );
-        } else {
-          notifications.add(
-            _Notification(
-              icon: Icons.emoji_events_rounded,
-              message:
-                  'Ya llevas $myTotalWins victoria'
-                  '${myTotalWins == 1 ? '' : 's'} en la liga.',
-            ),
-          );
-        }
+      final gano = lastWin != null;
+      final reciente =
+          gano && DateTime.now().difference(lastWin.createdAt).inDays <= 7;
+      if (reciente) {
+        notifications.add(
+          const _Notification(
+            icon: Icons.emoji_events_rounded,
+            message: '¡Ganaste una partida esta semana! Sigue así.',
+          ),
+        );
+      } else if (myTotalWins != null && myTotalWins > 0) {
+        notifications.add(
+          _Notification(
+            icon: Icons.emoji_events_rounded,
+            message:
+                'Ya llevas $myTotalWins victoria'
+                '${myTotalWins == 1 ? '' : 's'} en la liga.',
+          ),
+        );
       }
 
       // Si lo último que se le registró fue una perdida reciente, un

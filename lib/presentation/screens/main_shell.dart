@@ -185,7 +185,10 @@ class _MainShellState extends State<MainShell>
     final guestSession = context.read<GuestSession>();
     final isGuest = guestSession.isGuest;
     const statsIndex = 1;
-    final certificadosIndex = isGuest ? -1 : 2;
+    // Certificados existe también para el invitado: en su espacio tiene
+    // sus propios jugadores y partidas, así que puede tener su campeón
+    // del mes, y además puede armarse uno a mano.
+    const certificadosIndex = 2;
 
     void selectTab(int index) => _selectTab(
       index,
@@ -204,8 +207,7 @@ class _MainShellState extends State<MainShell>
         tourPlayersKey: _tourPlayersQuickActionKey,
       ),
       StatsScreen(key: ValueKey('stats-$_statsVisitKey')),
-      if (!isGuest)
-        CertificadosTab(key: ValueKey('certificados-$_certificadosVisitKey')),
+      CertificadosTab(key: ValueKey('certificados-$_certificadosVisitKey')),
       if (!isGuest) const RulesScreen(),
       const PlayersScreen(),
     ];
@@ -272,12 +274,11 @@ class _MainShellState extends State<MainShell>
               selectedIcon: Icon(Icons.emoji_events_rounded),
               label: 'Estadísticas',
             ),
-            if (!isGuest)
-              const NavigationDestination(
-                icon: Icon(Icons.workspace_premium_outlined),
-                selectedIcon: Icon(Icons.workspace_premium_rounded),
-                label: 'Certificados',
-              ),
+            const NavigationDestination(
+              icon: Icon(Icons.workspace_premium_outlined),
+              selectedIcon: Icon(Icons.workspace_premium_rounded),
+              label: 'Certificados',
+            ),
             if (!isGuest)
               const NavigationDestination(
                 icon: Icon(Icons.rule_outlined),
@@ -316,14 +317,14 @@ class _MainShellState extends State<MainShell>
               'El ranking de la liga: quién va ganando este mes, '
                   'porcentajes y récords.',
             ),
+            const SizedBox(height: 10),
+            _tabSummaryRow(
+              Icons.workspace_premium_outlined,
+              'Certificados',
+              'El campeón (y el subcampeón) de cada mes, con su '
+                  'certificado para descargar, imprimir o compartir.',
+            ),
             if (!isGuest) ...[
-              const SizedBox(height: 10),
-              _tabSummaryRow(
-                Icons.workspace_premium_outlined,
-                'Certificados',
-                'El campeón (y el subcampeón) de cada mes, con su '
-                    'certificado para descargar, imprimir o compartir.',
-              ),
               const SizedBox(height: 10),
               _tabSummaryRow(
                 Icons.rule_outlined,

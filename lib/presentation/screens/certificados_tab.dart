@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../domain/entities/guest_session.dart';
 import '../../domain/entities/player.dart';
 import '../../domain/entities/player_stat_entry.dart';
 import '../../domain/repositories/monthly_override_repository.dart';
@@ -352,6 +353,9 @@ class _CertificadosTabState extends State<CertificadosTab> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final isAdmin = auth.isAdmin;
+    // El invitado juega en su propio espacio: ahí los certificados son
+    // suyos y se los arma él, sin ser administrador de nada.
+    final isGuest = context.read<GuestSession>().isGuest;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Certificados')),
@@ -530,7 +534,7 @@ class _CertificadosTabState extends State<CertificadosTab> {
                               ).format(_selectedMonth),
                             ),
                           ],
-                          if (isAdmin) ...[
+                          if (isAdmin || isGuest) ...[
                             const SizedBox(height: 24),
                             Text(
                               '¿Necesitas otro certificado?',
