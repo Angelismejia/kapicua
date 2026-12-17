@@ -36,10 +36,10 @@ class PlayersScreen extends StatelessWidget {
           body: Column(
             children: [
               KEncabezado(
-                titulo: 'Liga',
-                subtitulo: isGuest
-                    ? 'Quiénes juegan contigo.'
-                    : 'Quiénes forman la liga.',
+                // En la pantalla se llama Jugadores; en la barra de
+                // abajo se queda como Liga.
+                titulo: 'Jugadores',
+                icono: Icons.groups_rounded,
                 accion: canManage && playerList.length >= 2
                     ? KBotonEncabezado(
                         icono: Icons.merge_type_rounded,

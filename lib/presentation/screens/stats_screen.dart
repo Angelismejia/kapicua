@@ -137,7 +137,7 @@ class _StatsScreenState extends State<StatsScreen> {
         children: [
           KEncabezado(
             titulo: 'Estadísticas',
-            subtitulo: 'Cómo va la liga este mes.',
+            icono: Icons.emoji_events_rounded,
             accion: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -398,88 +398,113 @@ class _GuestStatsBodyState extends State<_GuestStatsBody> {
   Widget build(BuildContext context) {
     final statsRepo = context.read<StatsRepository>();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Estadísticas'),
-        actions: [
-          IconButton(
-            icon: _sharing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+      backgroundColor: HeroPalette.background,
+      body: Column(
+        children: [
+          KEncabezado(
+            titulo: 'Estadísticas',
+            icono: Icons.emoji_events_rounded,
+            accion: _sharing
+                ? Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
                   )
-                : const Icon(Icons.share_outlined),
-            tooltip: 'Compartir estadísticas',
-            onPressed: _sharing ? null : _share,
+                : KBotonEncabezado(
+                    icono: Icons.share_outlined,
+                    tooltip: 'Compartir estadísticas',
+                    onTap: _share,
+                  ),
+          ),
+          Expanded(
+            child: StreamBuilder<List<Player>>(
+              stream: _playersStream,
+              builder: (context, playersSnapshot) {
+                if (!playersSnapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final players = playersSnapshot.data ?? [];
+                return StreamBuilder<List<Game>>(
+                  stream: _gamesStream,
+                  builder: (context, gamesSnapshot) {
+                    if (!gamesSnapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final games = gamesSnapshot.data ?? [];
+
+                    final stats =
+                        players.where((p) => p.active).map((player) {
+                          var won = 0;
+                          var lost = 0;
+                          for (final g in games) {
+                            final inA = g.teamAPlayerIds.contains(player.id);
+                            final inB = g.teamBPlayerIds.contains(player.id);
+                            if (!inA && !inB) continue;
+                            final playerWon =
+                                (inA && g.winner == 'A') ||
+                                (inB && g.winner == 'B');
+                            if (playerWon) {
+                              won++;
+                            } else {
+                              lost++;
+                            }
+                          }
+                          return PlayerStats(
+                            player: player,
+                            gamesWon: won,
+                            gamesLost: lost,
+                          );
+                        }).toList()..sort((a, b) {
+                          final pctCompare = b.winPercentage.compareTo(
+                            a.winPercentage,
+                          );
+                          if (pctCompare != 0) return pctCompare;
+                          return b.gamesWon.compareTo(a.gamesWon);
+                        });
+
+                    return ListView(
+                      padding: const EdgeInsets.all(20),
+                      children: [
+                        RepaintBoundary(
+                          key: _shareKey,
+                          child: _StatsList(
+                            stats: stats,
+                            isAdmin: false,
+                            statsRepository: statsRepo,
+                            forMonth: DateTime.now(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Calculado automáticamente según tus partidas jugadas.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'DMSans',
+                            fontSize: 12.5,
+                            color: context.kTextoSuave,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ],
-      ),
-      body: StreamBuilder<List<Player>>(
-        stream: _playersStream,
-        builder: (context, playersSnapshot) {
-          if (!playersSnapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final players = playersSnapshot.data ?? [];
-          return StreamBuilder<List<Game>>(
-            stream: _gamesStream,
-            builder: (context, gamesSnapshot) {
-              if (!gamesSnapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final games = gamesSnapshot.data ?? [];
-
-              final stats =
-                  players.where((p) => p.active).map((player) {
-                    var won = 0;
-                    var lost = 0;
-                    for (final g in games) {
-                      final inA = g.teamAPlayerIds.contains(player.id);
-                      final inB = g.teamBPlayerIds.contains(player.id);
-                      if (!inA && !inB) continue;
-                      final playerWon =
-                          (inA && g.winner == 'A') || (inB && g.winner == 'B');
-                      if (playerWon) {
-                        won++;
-                      } else {
-                        lost++;
-                      }
-                    }
-                    return PlayerStats(
-                      player: player,
-                      gamesWon: won,
-                      gamesLost: lost,
-                    );
-                  }).toList()..sort((a, b) {
-                    final pctCompare = b.winPercentage.compareTo(
-                      a.winPercentage,
-                    );
-                    if (pctCompare != 0) return pctCompare;
-                    return b.gamesWon.compareTo(a.gamesWon);
-                  });
-
-              return ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  RepaintBoundary(
-                    key: _shareKey,
-                    child: _StatsList(
-                      stats: stats,
-                      isAdmin: false,
-                      statsRepository: statsRepo,
-                      forMonth: DateTime.now(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Calculado automáticamente según tus partidas jugadas.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              );
-            },
-          );
-        },
       ),
     );
   }

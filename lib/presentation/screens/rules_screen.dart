@@ -27,7 +27,7 @@ class RulesScreen extends StatelessWidget {
             children: [
               KEncabezado(
                 titulo: 'Reglas',
-                subtitulo: 'Lo que acordamos en la mesa.',
+                icono: Icons.rule_rounded,
                 accion: ruleList.isEmpty
                     ? null
                     : KBotonEncabezado(

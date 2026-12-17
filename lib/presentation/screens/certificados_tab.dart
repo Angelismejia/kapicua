@@ -360,11 +360,9 @@ class _CertificadosTabState extends State<CertificadosTab> {
       backgroundColor: HeroPalette.background,
       body: Column(
         children: [
-          KEncabezado(
+          const KEncabezado(
             titulo: 'Certificados',
-            subtitulo: isGuest
-                ? 'Los campeones de tus partidas.'
-                : 'Quién se lleva cada mes.',
+            icono: Icons.workspace_premium_rounded,
           ),
           Expanded(
             child: StreamBuilder<List<Player>>(

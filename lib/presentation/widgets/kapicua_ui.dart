@@ -100,13 +100,13 @@ class _KEscalaAlTocarState extends State<KEscalaAlTocar> {
 /// una línea debajo y un botón a la derecha.
 class KEncabezado extends StatelessWidget {
   final String titulo;
-  final String? subtitulo;
+  final IconData icono;
   final Widget? accion;
 
   const KEncabezado({
     super.key,
     required this.titulo,
-    this.subtitulo,
+    required this.icono,
     this.accion,
   });
 
@@ -129,43 +129,29 @@ class KEncabezado extends StatelessWidget {
           ),
         ),
         child: Padding(
-          // El relleno de abajo deja sitio para la onda, igual que en
-          // Inicio, para que el texto nunca quede cortado por la curva.
-          padding: EdgeInsets.fromLTRB(20, arriba + 16, 16, 34),
+          // Bajo: solo el título y su icono. El relleno de abajo es el
+          // sitio que necesita la onda para no cortar nada.
+          padding: EdgeInsets.fromLTRB(20, arriba + 12, 16, 26),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Icon(icono, size: 24, color: Colors.white),
+              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      titulo,
-                      style: const TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 22,
-                        height: 1.15,
-                        color: Colors.white,
-                      ),
-                    ),
-                    if (subtitulo != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitulo!,
-                        style: const TextStyle(
-                          fontFamily: 'DMSans',
-                          fontSize: 13,
-                          height: 1.35,
-                          color: Color(0xCCFFFFFF),
-                        ),
-                      ),
-                    ],
-                  ],
+                child: Text(
+                  titulo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Poppins',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 22,
+                    height: 1.15,
+                    color: Colors.white,
+                  ),
                 ),
               ),
-              if (accion != null) ...[const SizedBox(width: 12), accion!],
+              ?accion,
             ],
           ),
         ),
