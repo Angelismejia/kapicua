@@ -16,11 +16,10 @@ import 'signup_pin_screen.dart';
 /// el color de toda la app.
 class _Paleta {
   static const verde = Color(0xFF245C39);
-  static const verdeOscuro = Color(0xFF183E29);
-  static const crema = Color(0xFFF7F6F0);
+  static const verdeOscuro = Color(0xFF184D2B);
+  static const crema = Color(0xFFF8F7F2);
   static const verdeSuave = Color(0xFFE9EFE3);
-  static const dorado = Color(0xFFD6B46A);
-  static const borde = Color(0xFFD5DBD1);
+  static const borde = Color(0xFFD5D8D2);
   static const textoSecundario = Color(0xFF60715F);
 }
 
@@ -98,19 +97,26 @@ class _AuthScreenState extends State<AuthScreen>
   Widget build(BuildContext context) {
     final auth = context.read<AuthController>();
     final ancho = MediaQuery.sizeOf(context).width;
-    final altoLogo = (ancho * 0.33).clamp(112.0, 140.0);
+    final altoLogo = (ancho * 0.34).clamp(112.0, 140.0);
 
     return Scaffold(
       backgroundColor: _Paleta.crema,
       body: Stack(
         children: [
-          // Fichas de dominó al 6 %, detrás de todo y sin tocar el texto.
-          Positioned.fill(
+          // Las dos fichas, a la altura del logo y nada más.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: MediaQuery.paddingOf(context).top + altoLogo + 40,
             child: IgnorePointer(
               child: AnimatedBuilder(
                 animation: _entrada,
                 builder: (context, _) => CustomPaint(
-                  painter: _FichasDeFondo(avance: _entrada.value),
+                  painter: _FichasDeFondo(
+                    avance: _entrada.value,
+                    altoLogo: altoLogo,
+                  ),
                 ),
               ),
             ),
@@ -147,17 +153,25 @@ class _AuthScreenState extends State<AuthScreen>
                         1,
                         const Column(
                           children: [
-                            // El único dorado de la pantalla: una
-                            // rayita bajo el logo, nada más.
-                            _RayaDorada(),
-                            SizedBox(height: 12),
+                            Text(
+                              '¡Bienvenido!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: _kFuente,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 25,
+                                height: 1.2,
+                                color: _Paleta.verdeOscuro,
+                              ),
+                            ),
+                            SizedBox(height: 6),
                             Text(
                               'La mejor forma de registrar tus partidas '
                               'de dominó.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontFamily: _kFuente,
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 height: 1.45,
                                 color: _Paleta.textoSecundario,
                               ),
@@ -298,11 +312,9 @@ class _AuthScreenState extends State<AuthScreen>
                         5,
                         _BotonSecundario(
                           texto: 'Jugar sin cuenta',
-                          // casino_outlined sale como un cuadrado
-                          // vacío: el códepoint está en MaterialIcons
-                          // pero el dibujo viene sin nada, igual que
-                          // play_arrow_rounded. Este sí se dibuja.
-                          icono: Icons.play_circle_outline_rounded,
+                          // La ficha de dominó de la referencia: es
+                          // un dado, y a este tamaño se lee como tal.
+                          icono: Icons.casino_outlined,
                           onTap: _loading
                               ? null
                               : () => _playWithoutAccount(auth),
@@ -495,83 +507,58 @@ class _AuthScreenState extends State<AuthScreen>
   }
 }
 
-/// Fichas de dominó muy tenues alrededor del logo. Pintadas, no una
-/// imagen: pesan cero y se adaptan solas a cualquier pantalla.
+/// Dos fichas de dominó, una a cada lado del logo, muy tenues.
+/// Pintadas y no una imagen: pesan cero y se colocan solas en
+/// cualquier pantalla. No hay más adorno que este en toda la pantalla.
 class _FichasDeFondo extends CustomPainter {
   final double avance;
+  final double altoLogo;
 
-  _FichasDeFondo({required this.avance});
+  _FichasDeFondo({required this.avance, required this.altoLogo});
 
   void _ficha(
     Canvas canvas,
     Offset centro,
     double alto,
     double giro,
-    double opacidad,
+    double op,
   ) {
     canvas.save();
     canvas.translate(centro.dx, centro.dy);
     canvas.rotate(giro);
-    final w = alto * 0.5;
+    final w = alto * 0.52;
     final r = RRect.fromRectAndRadius(
       Rect.fromCenter(center: Offset.zero, width: w, height: alto),
-      Radius.circular(w * 0.18),
+      Radius.circular(w * 0.2),
     );
-    final pintura = Paint()
-      ..color = _Paleta.verde.withValues(alpha: opacidad)
+    final trazo = Paint()
+      ..color = _Paleta.verde.withValues(alpha: op)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.2, alto * 0.035);
-    canvas.drawRRect(r, pintura);
-    canvas.drawLine(Offset(-w / 2, 0), Offset(w / 2, 0), pintura);
-    // Los puntos, dos arriba y uno abajo: lo justo para que se lea
-    // "ficha" sin dibujar nada recargado.
-    final punto = Paint()..color = _Paleta.verde.withValues(alpha: opacidad);
-    final rp = alto * 0.045;
-    canvas.drawCircle(Offset(-w * 0.2, -alto * 0.3), rp, punto);
-    canvas.drawCircle(Offset(w * 0.2, -alto * 0.3), rp, punto);
-    canvas.drawCircle(Offset(0, alto * 0.28), rp, punto);
+      ..strokeWidth = math.max(1.1, alto * 0.028);
+    canvas.drawRRect(r, trazo);
+    canvas.drawLine(Offset(-w / 2, 0), Offset(w / 2, 0), trazo);
+    final punto = Paint()..color = _Paleta.verde.withValues(alpha: op);
+    final rp = alto * 0.04;
+    canvas.drawCircle(Offset(0, -alto * 0.26), rp, punto);
+    canvas.drawCircle(Offset(0, alto * 0.26), rp, punto);
     canvas.restore();
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final t = Curves.easeOut.transform(avance.clamp(0.0, 1.0));
-    final base = size.width * 0.34;
-    // Entran deslizándose un poco: el movimiento se nota sin distraer.
-    final d = (1 - t) * 10;
-    _ficha(
-      canvas,
-      Offset(size.width * 0.12, size.height * 0.10 + d),
-      base,
-      -0.35,
-      0.06 * t,
-    );
-    _ficha(
-      canvas,
-      Offset(size.width * 0.90, size.height * 0.07 - d),
-      base * 0.8,
-      0.45,
-      0.05 * t,
-    );
-    _ficha(
-      canvas,
-      Offset(size.width * 0.80, size.height * 0.30 + d),
-      base * 0.6,
-      -0.2,
-      0.04 * t,
-    );
-    _ficha(
-      canvas,
-      Offset(size.width * 0.06, size.height * 0.92 - d),
-      base * 0.7,
-      0.3,
-      0.04 * t,
-    );
+    if (t == 0) return;
+    // A la altura del logo, una a cada lado, fuera de su camino.
+    final y = size.height * 0.5 - altoLogo * 0.1;
+    final alto = altoLogo * 0.78;
+    final d = (1 - t) * 6;
+    _ficha(canvas, Offset(size.width * 0.14, y - d), alto, -0.28, 0.07 * t);
+    _ficha(canvas, Offset(size.width * 0.86, y + d), alto, 0.26, 0.07 * t);
   }
 
   @override
   bool shouldRepaint(_FichasDeFondo oldDelegate) =>
-      oldDelegate.avance != avance;
+      oldDelegate.avance != avance || oldDelegate.altoLogo != altoLogo;
 }
 
 /// Un campo con su etiqueta encima y su icono a la izquierda.
@@ -615,7 +602,7 @@ class _CampoState extends State<_Campo> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOut,
-            height: 52,
+            height: 48,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: Colors.white,
@@ -741,12 +728,13 @@ class _BotonPrincipal extends StatelessWidget {
           onTap: cargando ? null : onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            height: 52,
+            height: 48,
             decoration: BoxDecoration(
               color: cargando
                   ? _Paleta.verde.withValues(alpha: 0.55)
                   : _Paleta.verde,
-              borderRadius: BorderRadius.circular(12),
+              // Cápsula, como en la referencia.
+              borderRadius: BorderRadius.circular(999),
             ),
             child: Center(
               child: cargando
@@ -758,25 +746,14 @@ class _BotonPrincipal extends StatelessWidget {
                         color: Colors.white,
                       ),
                     )
-                  : const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Iniciar sesión',
-                          style: TextStyle(
-                            fontFamily: _kFuente,
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        SizedBox(width: 8),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 19,
-                          color: Colors.white,
-                        ),
-                      ],
+                  : const Text(
+                      'Iniciar sesión',
+                      style: TextStyle(
+                        fontFamily: _kFuente,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
             ),
           ),
@@ -817,15 +794,15 @@ class _BotonSecundario extends StatelessWidget {
     return _AlPresionar(
       onTap: onTap,
       child: Container(
-        height: 50,
+        height: 46,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: apagado
                 ? _Paleta.borde
-                : _Paleta.verde.withValues(alpha: 0.45),
-            width: 1.4,
+                : _Paleta.verde.withValues(alpha: 0.55),
+            width: 1.3,
           ),
         ),
         child: Center(
@@ -843,7 +820,7 @@ class _BotonSecundario extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: _kFuente,
                   fontSize: 15,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: apagado ? _Paleta.textoSecundario : _Paleta.verde,
                 ),
               ),
@@ -882,23 +859,6 @@ class _SeparadorO extends StatelessWidget {
   }
 }
 
-/// Rayita dorada bajo el saludo.
-class _RayaDorada extends StatelessWidget {
-  const _RayaDorada();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 38,
-      height: 3,
-      decoration: BoxDecoration(
-        color: _Paleta.dorado,
-        borderRadius: BorderRadius.circular(2),
-      ),
-    );
-  }
-}
-
 /// El aviso de que hoy solo hay una liga. Se conserva entero, pero
 /// plegado: cerrado es un renglón, y quien quiera saber lo abre. Así la
 /// pantalla de entrada no se satura.
@@ -917,7 +877,7 @@ class _AvisoUnaSolaLigaState extends State<_AvisoUnaSolaLiga> {
     return Container(
       decoration: BoxDecoration(
         color: _Paleta.verdeSuave,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
