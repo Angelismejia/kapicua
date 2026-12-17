@@ -15,13 +15,52 @@ class CertificateWidget extends StatelessWidget {
   /// grande son 1,2 MB que retrasarían la carga de Inicio.
   final String assetPath;
 
+  /// Quienes firman. Si se dejan como vienen, no se toca nada: la
+  /// plantilla ya los trae impresos y se ven mejor que cualquier cosa
+  /// que dibujemos encima. Solo si se cambian se tapa y se reescribe.
+  final String president;
+  final String secretary;
+
   const CertificateWidget({
     super.key,
     required this.winnerName,
     required this.monthLabel,
     required this.totalScore,
     this.assetPath = 'assets/certificado.png',
+    this.president = CertificatePositions.defaultPresident,
+    this.secretary = CertificatePositions.defaultSecretary,
   });
+
+  /// Tapa el nombre impreso y escribe el nuevo, centrado donde estaba.
+  Widget _firma(String nombre, double left, double width) {
+    return Positioned(
+      top: CertificatePositions.signatureBoxTop,
+      left: left,
+      width: width,
+      height: CertificatePositions.signatureBoxHeight,
+      child: ColoredBox(
+        color: CertificatePositions.coverColor,
+        // Un nombre largo se achica en vez de salirse: medido, "Juan
+        // Carlos Pérez" en cursiva ocupa 389 px y el hueco entre la
+        // rayita y el sello son 296.
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              nombre,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: CertificatePositions.signatureFontFamily,
+                fontSize: CertificatePositions.signatureFontSize,
+                color: CertificatePositions.accentColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +184,18 @@ class CertificateWidget extends StatelessWidget {
               ],
             ),
           ),
+          if (president != CertificatePositions.defaultPresident)
+            _firma(
+              president,
+              CertificatePositions.signatureLeftBoxLeft,
+              CertificatePositions.signatureLeftBoxWidth,
+            ),
+          if (secretary != CertificatePositions.defaultSecretary)
+            _firma(
+              secretary,
+              CertificatePositions.signatureRightBoxLeft,
+              CertificatePositions.signatureRightBoxWidth,
+            ),
         ],
       ),
     );

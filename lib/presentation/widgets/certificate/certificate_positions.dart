@@ -46,6 +46,26 @@ class CertificatePositions {
   // este interlineado deja las mismas 4 líneas aireadas del diseño original.
   static const double paragraphFontSize = 24;
   static const double paragraphLineHeight = 1.45;
+
+  // --- Firmas ---------------------------------------------------------
+  // Los nombres vienen impresos en la plantilla. Medidos sobre el PNG:
+  // la firma de la izquierda ocupa y 855..897 y x 363..611, con la
+  // rayita dorada en y 902 y el rotulo "Presidente" en y 918..935. Se
+  // tapa solo la franja de la firma: la raya y el rotulo se dejan como
+  // estan.
+  static const double signatureBoxTop = 846;
+  static const double signatureBoxHeight = 54;
+  static const double signatureLeftBoxLeft = 328;
+  static const double signatureLeftBoxWidth = 296;
+  static const double signatureRightBoxLeft = 918;
+  static const double signatureRightBoxWidth = 296;
+  static const String signatureFontFamily = 'AlexBrush';
+  static const double signatureFontSize = 54;
+
+  /// Los nombres que ya trae impresos la plantilla. Si no se cambian, no
+  /// se tapa nada y el certificado sale tal cual estaba.
+  static const String defaultPresident = 'Angel Andy Mejia';
+  static const String defaultSecretary = 'Bladimir Melo';
 }
 
 /// Medidas de assets/subcampeon.png (1536x1024), tomadas a mano sobre la
@@ -80,4 +100,18 @@ class RunnerUpCertificatePositions {
   static const double paragraphBoxHeight = 270;
   static const String paragraphFontFamily = 'AlegreyaSans';
   static const double paragraphFontSize = 24;
+
+  // Misma idea que en el campeon. Aqui la firma es mas pequena y de
+  // palo seco: y 825..847, con la raya en y 853 y el rotulo en y 866.
+  static const double signatureBoxTop = 816;
+  static const double signatureBoxHeight = 34;
+  static const double signatureLeftBoxLeft = 356;
+  static const double signatureLeftBoxWidth = 314;
+  static const double signatureRightBoxLeft = 866;
+  static const double signatureRightBoxWidth = 314;
+  static const String signatureFontFamily = 'AlegreyaSans';
+  static const double signatureFontSize = 30;
+
+  static const String defaultPresident = 'Angel Andy Mejia';
+  static const String defaultSecretary = 'Bladimir Melo';
 }

@@ -7,12 +7,50 @@ class RunnerUpCertificateWidget extends StatelessWidget {
   final String monthLabel;
   final int totalScore;
 
+  /// Igual que en el del campeón: solo se tapa y se reescribe si se
+  /// cambian; si no, se deja el nombre impreso en la plantilla.
+  final String president;
+  final String secretary;
+
   const RunnerUpCertificateWidget({
     super.key,
     required this.playerName,
     required this.monthLabel,
     required this.totalScore,
+    this.president = RunnerUpCertificatePositions.defaultPresident,
+    this.secretary = RunnerUpCertificatePositions.defaultSecretary,
   });
+
+  Widget _firma(String nombre, double left, double width) {
+    return Positioned(
+      top: RunnerUpCertificatePositions.signatureBoxTop,
+      left: left,
+      width: width,
+      height: RunnerUpCertificatePositions.signatureBoxHeight,
+      child: ColoredBox(
+        color: RunnerUpCertificatePositions.coverColor,
+        // Un nombre largo se achica en vez de salirse: medido, "Juan
+        // Carlos Pérez" en cursiva ocupa 389 px y el hueco entre la
+        // rayita y el sello son 296.
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              nombre,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: RunnerUpCertificatePositions.signatureFontFamily,
+                fontSize: RunnerUpCertificatePositions.signatureFontSize,
+                fontWeight: FontWeight.bold,
+                color: RunnerUpCertificatePositions.accentColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +157,8 @@ class RunnerUpCertificateWidget extends StatelessWidget {
                   '¡Felicidades, subcampeón!',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontFamily: RunnerUpCertificatePositions.paragraphFontFamily,
+                    fontFamily:
+                        RunnerUpCertificatePositions.paragraphFontFamily,
                     fontSize: RunnerUpCertificatePositions.paragraphFontSize,
                     fontWeight: FontWeight.bold,
                     color: RunnerUpCertificatePositions.accentColor,
@@ -128,6 +167,18 @@ class RunnerUpCertificateWidget extends StatelessWidget {
               ],
             ),
           ),
+          if (president != RunnerUpCertificatePositions.defaultPresident)
+            _firma(
+              president,
+              RunnerUpCertificatePositions.signatureLeftBoxLeft,
+              RunnerUpCertificatePositions.signatureLeftBoxWidth,
+            ),
+          if (secretary != RunnerUpCertificatePositions.defaultSecretary)
+            _firma(
+              secretary,
+              RunnerUpCertificatePositions.signatureRightBoxLeft,
+              RunnerUpCertificatePositions.signatureRightBoxWidth,
+            ),
         ],
       ),
     );

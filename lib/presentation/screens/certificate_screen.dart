@@ -6,6 +6,7 @@ import '../services/certificate_service.dart';
 // hacen falta al tocar Imprimir o Compartir. Asi no los interpreta
 // quien nunca abre un certificado, que es casi todo el mundo.
 import '../services/print_service.dart' deferred as impresion;
+import '../widgets/certificate/certificate_positions.dart';
 import '../widgets/certificate/certificate_widget.dart';
 import '../widgets/certificate/runner_up_certificate_widget.dart';
 
@@ -17,12 +18,18 @@ class CertificateScreen extends StatefulWidget {
   final String monthLabel;
   final int totalScore;
 
+  /// Quienes firman. En null se deja lo que trae impreso la plantilla.
+  final String? president;
+  final String? secretary;
+
   const CertificateScreen({
     super.key,
     this.type = CertificateType.champion,
     required this.winnerName,
     required this.monthLabel,
     required this.totalScore,
+    this.president,
+    this.secretary,
   });
 
   @override
@@ -64,11 +71,23 @@ class _CertificateScreenState extends State<CertificateScreen> {
                             winnerName: widget.winnerName,
                             monthLabel: widget.monthLabel,
                             totalScore: widget.totalScore,
+                            president:
+                                widget.president ??
+                                CertificatePositions.defaultPresident,
+                            secretary:
+                                widget.secretary ??
+                                CertificatePositions.defaultSecretary,
                           )
                         : RunnerUpCertificateWidget(
                             playerName: widget.winnerName,
                             monthLabel: widget.monthLabel,
                             totalScore: widget.totalScore,
+                            president:
+                                widget.president ??
+                                RunnerUpCertificatePositions.defaultPresident,
+                            secretary:
+                                widget.secretary ??
+                                RunnerUpCertificatePositions.defaultSecretary,
                           ),
                   ),
                 ),

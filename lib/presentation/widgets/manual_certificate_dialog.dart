@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../domain/entities/player.dart';
 import '../screens/certificate_screen.dart';
+import 'certificate/certificate_positions.dart';
 
 void showManualCertificateDialog(BuildContext context, List<Player> players) {
   Player? selectedPlayer = players.isNotEmpty ? players.first : null;
@@ -12,6 +13,14 @@ void showManualCertificateDialog(BuildContext context, List<Player> players) {
     text: DateFormat('MMMM yyyy', 'es').format(DateTime.now()),
   );
   final scoreController = TextEditingController();
+  // Vienen con lo que ya trae impreso la plantilla: si no se tocan, el
+  // certificado sale exactamente igual que siempre.
+  final presidentController = TextEditingController(
+    text: CertificatePositions.defaultPresident,
+  );
+  final secretaryController = TextEditingController(
+    text: CertificatePositions.defaultSecretary,
+  );
   var useCustomName = players.isEmpty;
   var type = CertificateType.champion;
 
@@ -85,6 +94,29 @@ void showManualCertificateDialog(BuildContext context, List<Player> players) {
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(labelText: 'Puntaje'),
               ),
+              const SizedBox(height: 20),
+              Text(
+                'Quién firma',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Déjalos como están para que el certificado salga igual '
+                'que siempre.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: presidentController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Presidente'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: secretaryController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Secretario'),
+              ),
             ],
           ),
         ),
@@ -101,6 +133,10 @@ void showManualCertificateDialog(BuildContext context, List<Player> players) {
               final month = monthController.text.trim();
               final score = int.tryParse(scoreController.text.trim()) ?? 0;
               if (name.isEmpty || month.isEmpty) return;
+              // Vacío = lo que trae la plantilla, no un certificado con
+              // la firma en blanco.
+              final presidente = presidentController.text.trim();
+              final secretario = secretaryController.text.trim();
               Navigator.pop(dialogContext);
               Navigator.push(
                 context,
@@ -110,6 +146,8 @@ void showManualCertificateDialog(BuildContext context, List<Player> players) {
                     winnerName: name,
                     monthLabel: month,
                     totalScore: score,
+                    president: presidente.isEmpty ? null : presidente,
+                    secretary: secretario.isEmpty ? null : secretario,
                   ),
                 ),
               );
