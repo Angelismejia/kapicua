@@ -63,5 +63,12 @@ class AuthController extends ChangeNotifier {
 
   Future<String?> playWithoutAccount() => _authRepository.playWithoutAccount();
 
+  Future<String?> linkGuestWithEmail(String email, String password) async {
+    final error = await _authRepository.linkGuestWithEmail(email, password);
+    // Ya no es anónimo: quien escuche al controlador debe enterarse.
+    if (error == null) notifyListeners();
+    return error;
+  }
+
   Future<void> signOut() => _authRepository.signOut();
 }

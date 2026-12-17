@@ -9,6 +9,145 @@ import '../controllers/theme_controller.dart';
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
 
+  /// Le pone correo y contraseña a la sesión de invitado. El
+  /// identificador no cambia, así que sus jugadores y partidas se
+  /// quedan donde están: solo gana una forma de volver a entrar.
+  Future<void> _guardarProgreso(BuildContext context) async {
+    final auth = context.read<AuthController>();
+    final correo = TextEditingController();
+    final clave = TextEditingController();
+
+    final guardar = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        var trabajando = false;
+        String? error;
+        var oculta = true;
+        return StatefulBuilder(
+          builder: (dialogContext, setState) => AlertDialog(
+            title: const Text('Guarda tu progreso'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Estás jugando sin cuenta, así que todo lo que llevas '
+                    'vive solo en este teléfono. Si le pones un correo, '
+                    'podrás entrar desde otro aparato y seguir con los '
+                    'mismos jugadores y las mismas partidas.',
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: correo,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: const InputDecoration(labelText: 'Correo'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: clave,
+                    obscureText: oculta,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: 'Contraseña nueva',
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          oculta
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () => setState(() => oculta = !oculta),
+                      ),
+                    ),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(dialogContext).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: trabajando
+                    ? null
+                    : () => Navigator.pop(dialogContext, false),
+                child: const Text('Ahora no'),
+              ),
+              FilledButton(
+                onPressed: trabajando
+                    ? null
+                    : () async {
+                        if (correo.text.trim().isEmpty || clave.text.isEmpty) {
+                          setState(
+                            () => error =
+                                'Escribe tu correo y una '
+                                'contraseña.',
+                          );
+                          return;
+                        }
+                        setState(() {
+                          trabajando = true;
+                          error = null;
+                        });
+                        final fallo = await auth.linkGuestWithEmail(
+                          correo.text,
+                          clave.text,
+                        );
+                        if (!dialogContext.mounted) return;
+                        if (fallo != null) {
+                          setState(() {
+                            trabajando = false;
+                            error = fallo;
+                          });
+                          return;
+                        }
+                        Navigator.pop(dialogContext, true);
+                      },
+                child: trabajando
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Guardar'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    correo.dispose();
+    clave.dispose();
+    if (guardar != true || !context.mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Listo'),
+        content: const Text(
+          'Tu progreso quedó guardado. Desde ahora puedes entrar con ese '
+          'correo y tu contraseña desde cualquier teléfono, y encontrarás '
+          'a tus jugadores y tus partidas tal como los dejaste.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Entendido'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _confirmClearHistory(
     BuildContext context,
     GameRepository games,
@@ -66,6 +205,24 @@ class HelpScreen extends StatelessWidget {
               onChanged: (value) => themeController.setDarkMode(value),
             ),
           ),
+          // Quien juega sin cuenta solo existe en este teléfono: si
+          // borra los datos del navegador o cambia de aparato, empieza
+          // de cero. Con un correo se lleva su espacio a donde sea.
+          if (isGuest) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.cloud_upload_outlined),
+                title: const Text('Guarda tu progreso'),
+                subtitle: const Text(
+                  'Ponle un correo a esta sesión y podrás volver a entrar '
+                  'desde otro teléfono sin perder tus jugadores ni tus '
+                  'partidas.',
+                ),
+                onTap: () => _guardarProgreso(context),
+              ),
+            ),
+          ],
           if (isAdmin) ...[
             const SizedBox(height: 12),
             Card(

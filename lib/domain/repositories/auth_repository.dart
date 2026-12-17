@@ -24,5 +24,11 @@ abstract class AuthRepository {
   /// invitado (sus partidas no se sincronizan con otro dispositivo).
   Future<String?> playWithoutAccount();
 
+  /// Convierte la sesión de invitado en una cuenta con correo, sin
+  /// cambiar de identificador: todo lo que jugó se queda donde está y
+  /// desde ahora puede volver a entrar desde cualquier teléfono.
+  /// Devuelve null si salió bien, o el motivo si no.
+  Future<String?> linkGuestWithEmail(String email, String password);
+
   Future<void> signOut();
 }

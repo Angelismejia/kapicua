@@ -160,5 +160,50 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<String?> linkGuestWithEmail(String email, String password) async {
+    final usuario = _auth.currentUser;
+    if (usuario == null) {
+      return 'No hay ninguna sesión abierta.';
+    }
+    if (!usuario.isAnonymous) {
+      return 'Esta sesión ya tiene una cuenta.';
+    }
+    try {
+      // linkWithCredential conserva el mismo identificador, y por eso
+      // lo que jugó no se mueve de sitio: sus datos viven en
+      // guestSpaces/{uid} y ese uid no cambia.
+      final credencial = EmailAuthProvider.credential(
+        email: email.trim(),
+        password: password,
+      );
+      await usuario.linkWithCredential(credencial).timeout(_authTimeout);
+      return null;
+    } on TimeoutException {
+      return 'Tardó demasiado en responder. Revisa tu conexión e intenta de nuevo.';
+    } on FirebaseAuthException catch (e) {
+      // Este caso merece su propio mensaje: si se le dice solo "correo
+      // en uso", lo siguiente que hace es iniciar sesión con ese correo
+      // — y ahí sí pierde de vista todo lo que jugó, porque pasaría a
+      // otra cuenta con otro identificador.
+      if (e.code == 'email-already-in-use' ||
+          e.code == 'credential-already-in-use' ||
+          e.code == 'account-exists-with-different-credential') {
+        return 'Ese correo ya tiene una cuenta. Usa otro correo: si '
+            'inicias sesión con ese, entrarías a la otra cuenta y lo que '
+            'llevas jugado aquí se quedaría atrás.';
+      }
+      if (e.code == 'provider-already-linked') {
+        return 'Esta sesión ya tiene un correo vinculado.';
+      }
+      if (e.code == 'requires-recent-login') {
+        return 'Por seguridad, vuelve a entrar e inténtalo de nuevo.';
+      }
+      return _mapAuthError(e.code);
+    } catch (e) {
+      return 'No se pudo guardar tu progreso: $e';
+    }
+  }
+
+  @override
   Future<void> signOut() => _auth.signOut();
 }

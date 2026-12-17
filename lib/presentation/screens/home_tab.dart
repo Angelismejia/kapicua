@@ -16,6 +16,7 @@ import '../../domain/usecases/streaks.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/add_player_dialog.dart';
 import '../widgets/home_hero_header.dart';
+import '../widgets/certificate/certificate_fonts.dart';
 import '../widgets/certificate/certificate_widget.dart';
 import '../widgets/welcome_carousel.dart';
 import '../widgets/showcase_helper.dart';
@@ -215,6 +216,13 @@ class _HomeTabState extends State<HomeTab> {
     // Solo con el mes ya cerrado: un certificado de un mes a medias no
     // existe todavía, y el campeón aún podría cambiar.
     if (ganador == null || !ganador.isMonthOver) return null;
+
+    // El cuadro del carrusel dibuja un certificado de verdad, así que
+    // necesita su tipografía. Se pide sin esperar: mientras llega, ese
+    // párrafo diminuto sale con otra letra y al cargarse se redibuja
+    // solo. Esperar aquí retrasaría Inicio por un detalle que a ese
+    // tamaño no se lee.
+    unawaited(CertificateFonts.ensureLoaded());
 
     // El certificado lleva el mes con año; la píldora no, que siempre
     // es el mes pasado y así cabe mejor.
