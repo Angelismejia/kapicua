@@ -10,6 +10,8 @@ import '../../domain/usecases/delete_player_permanently_usecase.dart';
 import '../../domain/usecases/merge_players_usecase.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/add_player_dialog.dart';
+import '../widgets/home_hero_header.dart' show HeroPalette;
+import '../widgets/kapicua_ui.dart';
 import '../widgets/merge_players_dialog.dart';
 import '../widgets/photo_viewer.dart';
 
@@ -30,75 +32,123 @@ class PlayersScreen extends StatelessWidget {
       builder: (context, snapshot) {
         final playerList = snapshot.data ?? [];
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Jugadores'),
-            actions: [
-              if (canManage && playerList.length >= 2)
-                IconButton(
-                  icon: const Icon(Icons.merge_type_rounded),
-                  tooltip: 'Unificar jugadores duplicados',
-                  onPressed: () => showMergePlayersDialog(
-                    context,
-                    context.read<MergePlayersUseCase>(),
-                    playerList,
-                  ),
-                ),
-            ],
-          ),
-          body: !snapshot.hasData
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  children: [
-                    _AddPlayerCard(
-                      onAdd: () => showAddPlayerDialog(context, players),
-                    ),
-                    const SizedBox(height: 12),
-                    if (playerList.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Center(
-                          child: Text('Todavía no hay jugadores en la liga.'),
+          backgroundColor: HeroPalette.background,
+          body: Column(
+            children: [
+              KEncabezado(
+                titulo: 'Liga',
+                subtitulo: isGuest
+                    ? 'Quiénes juegan contigo.'
+                    : 'Quiénes forman la liga.',
+                accion: canManage && playerList.length >= 2
+                    ? KBotonEncabezado(
+                        icono: Icons.merge_type_rounded,
+                        tooltip: 'Unificar jugadores duplicados',
+                        onTap: () => showMergePlayersDialog(
+                          context,
+                          context.read<MergePlayersUseCase>(),
+                          playerList,
                         ),
                       )
-                    else ...[
-                      ...playerList
-                          .where((p) => p.active)
-                          .map(
-                            (player) => _playerTile(
-                              context,
-                              players,
-                              canManage,
-                              player,
-                            ),
-                          ),
-                      if (playerList.any((p) => !p.active))
-                        Theme(
-                          data: Theme.of(
-                            context,
-                          ).copyWith(dividerColor: Colors.transparent),
-                          child: ExpansionTile(
-                            tilePadding: EdgeInsets.zero,
-                            title: Text(
-                              'Jugadores inactivos '
-                              '(${playerList.where((p) => !p.active).length})',
-                            ),
-                            children: playerList
-                                .where((p) => !p.active)
-                                .map(
-                                  (player) => _playerTile(
-                                    context,
-                                    players,
-                                    canManage,
-                                    player,
-                                  ),
-                                )
-                                .toList(),
-                          ),
+                    : null,
+              ),
+              Expanded(
+                child: !snapshot.hasData
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          16,
+                          20,
+                          24 + MediaQuery.paddingOf(context).bottom,
                         ),
-                    ],
-                  ],
-                ),
+                        children: [
+                          if (canManage) ...[
+                            KTarjetaAccion(
+                              icono: Icons.person_add_alt_1_rounded,
+                              titulo: 'Agregar un jugador',
+                              descripcion: 'Suma a quien falte en la mesa.',
+                              textoBoton: 'Agregar',
+                              iconoBoton: Icons.add_rounded,
+                              onTap: () =>
+                                  showAddPlayerDialog(context, players),
+                            ),
+                            const SizedBox(height: 22),
+                          ],
+                          if (playerList.isEmpty)
+                            const KVacio(
+                              icono: Icons.groups_outlined,
+                              titulo: 'Todavía no hay jugadores',
+                              descripcion:
+                                  'Agrega al primero y empieza a anotar '
+                                  'partidas.',
+                            )
+                          else ...[
+                            Builder(
+                              builder: (context) {
+                                final activos = playerList
+                                    .where((p) => p.active)
+                                    .toList();
+                                final inactivos = playerList
+                                    .where((p) => !p.active)
+                                    .toList();
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    KTituloSeccion(
+                                      'Jugando (${activos.length})',
+                                    ),
+                                    const SizedBox(height: 12),
+                                    ...activos.map(
+                                      (player) => _playerTile(
+                                        context,
+                                        players,
+                                        canManage,
+                                        player,
+                                      ),
+                                    ),
+                                    if (inactivos.isNotEmpty) ...[
+                                      const SizedBox(height: 12),
+                                      Theme(
+                                        data: Theme.of(context).copyWith(
+                                          dividerColor: Colors.transparent,
+                                        ),
+                                        child: ExpansionTile(
+                                          tilePadding: EdgeInsets.zero,
+                                          childrenPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            'Inactivos (${inactivos.length})',
+                                            style: TextStyle(
+                                              fontFamily: 'Poppins',
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 16,
+                                              color: context.kTexto,
+                                            ),
+                                          ),
+                                          children: inactivos
+                                              .map(
+                                                (player) => _playerTile(
+                                                  context,
+                                                  players,
+                                                  canManage,
+                                                  player,
+                                                ),
+                                              )
+                                              .toList(),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -110,67 +160,152 @@ class PlayersScreen extends StatelessWidget {
     bool canManage,
     Player player,
   ) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: GestureDetector(
-        onTap: player.photoBase64 != null
-            ? () => showFullPhoto(context, player.photoBase64!)
-            : null,
-        child: CircleAvatar(
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.primary.withValues(alpha: 0.12),
-          backgroundImage: player.photoBase64 != null
-              ? MemoryImage(base64Decode(player.photoBase64!))
-              : null,
-          child: player.photoBase64 == null
-              ? Text(
-                  player.displayName.isNotEmpty
-                      ? player.displayName[0].toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.primary,
+    final apagado = !player.active;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: KTarjeta(
+        padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+        child: Row(
+          children: [
+            Opacity(
+              opacity: apagado ? 0.55 : 1,
+              child: GestureDetector(
+                onTap: player.photoBase64 != null
+                    ? () => showFullPhoto(context, player.photoBase64!)
+                    : null,
+                child: CircleAvatar(
+                  radius: 22,
+                  backgroundColor: context.kVerdePastel,
+                  backgroundImage: player.photoBase64 != null
+                      ? MemoryImage(base64Decode(player.photoBase64!))
+                      : null,
+                  child: player.photoBase64 == null
+                      ? Text(
+                          player.displayName.isNotEmpty
+                              ? player.displayName[0].toUpperCase()
+                              : '?',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                            color: context.kVerdeLegible,
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          player.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: apagado
+                                ? context.kTextoSuave
+                                : context.kTexto,
+                          ),
+                        ),
+                      ),
+                      if (apagado) ...[
+                        const SizedBox(width: 8),
+                        const KEtiqueta('Inactivo'),
+                      ],
+                    ],
                   ),
-                )
-              : null,
+                  if (player.shortName != null &&
+                      player.shortName!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      player.fullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'DMSans',
+                        fontSize: 12.5,
+                        color: context.kTextoSuave,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (canManage)
+              // Un menú en vez de hasta tres iconos en fila: con nombres
+              // largos no cabían y el nombre quedaba recortado.
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_vert, color: context.kTextoSuave),
+                tooltip: 'Acciones',
+                onSelected: (opcion) {
+                  switch (opcion) {
+                    case 'editar':
+                      _showEditDialog(context, players, player);
+                    case 'inactivo':
+                      _confirmRemove(context, players, player);
+                    case 'reactivar':
+                      _reactivate(context, players, player);
+                    case 'borrar':
+                      _confirmPermanentDelete(context, player);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'editar',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.edit_outlined),
+                      title: Text('Editar'),
+                    ),
+                  ),
+                  if (player.active)
+                    const PopupMenuItem(
+                      value: 'inactivo',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.delete_outline),
+                        title: Text('Marcar como inactivo'),
+                      ),
+                    )
+                  else ...[
+                    const PopupMenuItem(
+                      value: 'reactivar',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.restore),
+                        title: Text('Reactivar'),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'borrar',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.delete_forever_outlined),
+                        title: Text('Eliminar para siempre'),
+                      ),
+                    ),
+                  ],
+                ],
+              )
+            else
+              const SizedBox(width: 8),
+          ],
         ),
       ),
-      title: Text(player.displayName),
-      subtitle: player.shortName != null && player.shortName!.isNotEmpty
-          ? Text(player.fullName)
-          : null,
-      trailing: !canManage
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Editar',
-                  onPressed: () => _showEditDialog(context, players, player),
-                ),
-                if (player.active)
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Marcar como inactivo',
-                    onPressed: () => _confirmRemove(context, players, player),
-                  )
-                else ...[
-                  IconButton(
-                    icon: const Icon(Icons.restore),
-                    tooltip: 'Reactivar',
-                    onPressed: () => _reactivate(context, players, player),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_forever_outlined),
-                    tooltip: 'Eliminar para siempre',
-                    onPressed: () =>
-                        _confirmPermanentDelete(context, player),
-                  ),
-                ],
-              ],
-            ),
     );
   }
 
@@ -349,94 +484,6 @@ class PlayersScreen extends StatelessWidget {
               }
             },
             child: const Text('Eliminar para siempre'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AddPlayerCard extends StatelessWidget {
-  final VoidCallback onAdd;
-
-  const _AddPlayerCard({required this.onAdd});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
-            child: Icon(Icons.groups_rounded, color: colorScheme.primary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Jugadores de la liga',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                Text(
-                  'Agrega un nuevo participante aquí.',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12.5,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Material(
-            color: colorScheme.primary,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: onAdd,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add_rounded, color: Colors.white, size: 18),
-                    SizedBox(width: 6),
-                    Text(
-                      'Agregar',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ),
         ],
       ),

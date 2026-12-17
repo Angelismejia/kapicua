@@ -11,6 +11,8 @@ import '../../domain/repositories/player_repository.dart';
 import '../../domain/repositories/stats_repository.dart';
 import '../../domain/usecases/monthly_winner.dart';
 import '../controllers/auth_controller.dart';
+import '../widgets/home_hero_header.dart' show HeroPalette;
+import '../widgets/kapicua_ui.dart';
 import '../widgets/manual_certificate_dialog.dart';
 import '../widgets/month_selector.dart';
 import '../widgets/monthly_winner_card.dart';
@@ -199,14 +201,11 @@ void _showSetOverrideDialog(
                   decoration: const InputDecoration(labelText: 'Subcampeón'),
                   items: players
                       .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(p.fullName),
-                        ),
+                        (p) =>
+                            DropdownMenuItem(value: p, child: Text(p.fullName)),
                       )
                       .toList(),
-                  onChanged: (p) =>
-                      setState(() => selectedSecondPlace = p),
+                  onChanged: (p) => setState(() => selectedSecondPlace = p),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -358,223 +357,249 @@ class _CertificadosTabState extends State<CertificadosTab> {
     final isGuest = context.read<GuestSession>().isGuest;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Certificados')),
-      body: StreamBuilder<List<Player>>(
-        stream: _playersStream,
-        builder: (context, playersSnap) {
-          // Esta pantalla vuelve a empezar de cero cada vez que se
-          // visita (para resetear al mes actual), así que mientras no ha
-          // llegado ni un solo dato todavía se muestra cargando en vez
-          // de la lista vacía — si no, se ve un parpadeo raro al
-          // cambiar de pestaña.
-          if (!playersSnap.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final players = playersSnap.data ?? [];
+      backgroundColor: HeroPalette.background,
+      body: Column(
+        children: [
+          KEncabezado(
+            titulo: 'Certificados',
+            subtitulo: isGuest
+                ? 'Los campeones de tus partidas.'
+                : 'Quién se lleva cada mes.',
+          ),
+          Expanded(
+            child: StreamBuilder<List<Player>>(
+              stream: _playersStream,
+              builder: (context, playersSnap) {
+                // Esta pantalla vuelve a empezar de cero cada vez que se
+                // visita (para resetear al mes actual), así que mientras no ha
+                // llegado ni un solo dato todavía se muestra cargando en vez
+                // de la lista vacía — si no, se ve un parpadeo raro al
+                // cambiar de pestaña.
+                if (!playersSnap.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final players = playersSnap.data ?? [];
 
-          Player? me;
-          for (final p in players) {
-            if (p.authUid == auth.currentUser?.uid) me = p;
-          }
+                Player? me;
+                for (final p in players) {
+                  if (p.authUid == auth.currentUser?.uid) me = p;
+                }
 
-          return StreamBuilder<List<PlayerStatEntry>>(
-            stream: _entriesStream,
-            builder: (context, entriesSnap) {
-              if (!entriesSnap.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final entries = entriesSnap.data ?? [];
-
-              // Si el mes no tiene ni una sola ganada o perdida registrada
-              // (ej. un mes anterior a que se empezara a usar la app), no
-              // se inventa un líder: no hay nada que mostrar, a menos que
-              // un admin haya declarado un ganador a mano para ese mes.
-              // El "siempre hay alguien arriba" solo aplica a un mes que
-              // sí se está jugando (aunque nadie tenga una ganada aún).
-              final hasActivityThisMonth = entries.any(
-                (e) =>
-                    e.createdAt.year == _selectedMonth.year &&
-                    e.createdAt.month == _selectedMonth.month,
-              );
-
-              return StreamBuilder<Map<String, dynamic>?>(
-                stream: _overrideStream,
-                builder: (context, overrideSnap) {
-                  final override = overrideSnap.data;
-
-                  MonthlyWinnerResult? leader;
-                  if (hasActivityThisMonth) {
-                    leader = computeMonthlyLeaderOrFallback(
-                      entries,
-                      players,
-                      _selectedMonth,
-                    );
-                  } else if (override != null) {
-                    final overridePlayer = players
-                        .where((p) => p.id == override['playerId'])
-                        .cast<Player?>()
-                        .firstWhere((_) => true, orElse: () => null);
-                    if (overridePlayer != null) {
-                      leader = MonthlyWinnerResult(
-                        player: overridePlayer,
-                        month: _selectedMonth,
-                        wins: (override['wins'] as num?)?.toInt() ?? 0,
-                        losses: (override['losses'] as num?)?.toInt() ?? 0,
-                      );
+                return StreamBuilder<List<PlayerStatEntry>>(
+                  stream: _entriesStream,
+                  builder: (context, entriesSnap) {
+                    if (!entriesSnap.hasData) {
+                      return const Center(child: CircularProgressIndicator());
                     }
-                  }
-                  final isMeTheLeader =
-                      leader != null && me != null && leader.player.id == me.id;
+                    final entries = entriesSnap.data ?? [];
 
-                  // El subcampeón puesto a mano por un admin para un mes sin
-                  // datos reales (mismo patrón que el campeón manual).
-                  final overrideSecondPlaceId =
-                      override?['secondPlacePlayerId'] as String?;
-                  final overrideSecondPlacePlayer = overrideSecondPlaceId == null
-                      ? null
-                      : players
-                            .where((p) => p.id == overrideSecondPlaceId)
-                            .cast<Player?>()
-                            .firstWhere((_) => true, orElse: () => null);
-
-                  MonthlyWinnerResult? secondPlace;
-                  if (hasActivityThisMonth) {
-                    secondPlace = computeMonthlySecondPlace(
-                      entries,
-                      players,
-                      _selectedMonth,
+                    // Si el mes no tiene ni una sola ganada o perdida registrada
+                    // (ej. un mes anterior a que se empezara a usar la app), no
+                    // se inventa un líder: no hay nada que mostrar, a menos que
+                    // un admin haya declarado un ganador a mano para ese mes.
+                    // El "siempre hay alguien arriba" solo aplica a un mes que
+                    // sí se está jugando (aunque nadie tenga una ganada aún).
+                    final hasActivityThisMonth = entries.any(
+                      (e) =>
+                          e.createdAt.year == _selectedMonth.year &&
+                          e.createdAt.month == _selectedMonth.month,
                     );
-                  } else if (overrideSecondPlacePlayer != null) {
-                    secondPlace = MonthlyWinnerResult(
-                      player: overrideSecondPlacePlayer,
-                      month: _selectedMonth,
-                      wins: (override?['secondPlaceWins'] as num?)?.toInt() ?? 0,
-                      losses:
-                          (override?['secondPlaceLosses'] as num?)?.toInt() ??
-                          0,
-                    );
-                  }
 
-                  // Cuántas ganadas me faltan para alcanzar al líder este
-                  // mes (solo tiene sentido si todavía no soy yo quien va
-                  // arriba), para elegir un mensaje motivador acorde.
-                  int? gapToLeader;
-                  if (leader != null && me != null && !isMeTheLeader) {
-                    final myWins = entries
-                        .where(
-                          (e) =>
-                              e.playerId == me!.id &&
-                              e.isWin &&
-                              e.createdAt.year == _selectedMonth.year &&
-                              e.createdAt.month == _selectedMonth.month,
-                        )
-                        .length;
-                    gapToLeader = leader.wins - myWins;
-                  }
+                    return StreamBuilder<Map<String, dynamic>?>(
+                      stream: _overrideStream,
+                      builder: (context, overrideSnap) {
+                        final override = overrideSnap.data;
 
-                  return StreamBuilder<Map<String, Map<String, dynamic>>>(
-                    stream: _allOverridesStream,
-                    builder: (context, allOverridesSnap) {
-                      final allOverrides = allOverridesSnap.data ?? {};
-                      final overridesRepo = context
-                          .read<MonthlyOverrideRepository>();
+                        MonthlyWinnerResult? leader;
+                        if (hasActivityThisMonth) {
+                          leader = computeMonthlyLeaderOrFallback(
+                            entries,
+                            players,
+                            _selectedMonth,
+                          );
+                        } else if (override != null) {
+                          final overridePlayer = players
+                              .where((p) => p.id == override['playerId'])
+                              .cast<Player?>()
+                              .firstWhere((_) => true, orElse: () => null);
+                          if (overridePlayer != null) {
+                            leader = MonthlyWinnerResult(
+                              player: overridePlayer,
+                              month: _selectedMonth,
+                              wins: (override['wins'] as num?)?.toInt() ?? 0,
+                              losses:
+                                  (override['losses'] as num?)?.toInt() ?? 0,
+                            );
+                          }
+                        }
+                        final isMeTheLeader =
+                            leader != null &&
+                            me != null &&
+                            leader.player.id == me.id;
 
-                      return ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          MonthSelector(
+                        // El subcampeón puesto a mano por un admin para un mes sin
+                        // datos reales (mismo patrón que el campeón manual).
+                        final overrideSecondPlaceId =
+                            override?['secondPlacePlayerId'] as String?;
+                        final overrideSecondPlacePlayer =
+                            overrideSecondPlaceId == null
+                            ? null
+                            : players
+                                  .where((p) => p.id == overrideSecondPlaceId)
+                                  .cast<Player?>()
+                                  .firstWhere((_) => true, orElse: () => null);
+
+                        MonthlyWinnerResult? secondPlace;
+                        if (hasActivityThisMonth) {
+                          secondPlace = computeMonthlySecondPlace(
+                            entries,
+                            players,
+                            _selectedMonth,
+                          );
+                        } else if (overrideSecondPlacePlayer != null) {
+                          secondPlace = MonthlyWinnerResult(
+                            player: overrideSecondPlacePlayer,
                             month: _selectedMonth,
-                            onChanged: _changeMonth,
-                          ),
-                          const SizedBox(height: 16),
-                          ..._buildChampionSection(
-                            isAdmin,
-                            leader,
-                            secondPlace,
-                            isMeTheLeader,
-                            gapToLeader,
-                            players.isEmpty,
-                            !hasActivityThisMonth && override == null,
-                            !hasActivityThisMonth && override != null,
-                            () => _showSetOverrideDialog(
-                              context,
-                              overridesRepo,
-                              players,
-                              _selectedMonth,
-                            ),
-                            () => _showSetOverrideDialog(
-                              context,
-                              overridesRepo,
-                              players,
-                              _selectedMonth,
-                              currentPlayer: leader?.player,
-                              currentWins: leader?.wins ?? 1,
-                              currentLosses: leader?.losses ?? 0,
-                              currentSecondPlace: overrideSecondPlacePlayer,
-                              currentSecondPlaceWins:
-                                  (override?['secondPlaceWins'] as num?)
-                                      ?.toInt() ??
-                                  1,
-                              currentSecondPlaceLosses:
-                                  (override?['secondPlaceLosses'] as num?)
-                                      ?.toInt() ??
-                                  0,
-                            ),
-                            () => overridesRepo.clearMonthlyOverride(
-                              _selectedMonth,
-                            ),
-                          ),
-                          if (isAdmin && secondPlace != null) ...[
-                            const SizedBox(height: 12),
-                            _SecondPlaceCard(
-                              result: secondPlace,
-                              monthLabel: DateFormat(
-                                'MMMM yyyy',
-                                'es',
-                              ).format(_selectedMonth),
-                            ),
-                          ],
-                          if (isAdmin || isGuest) ...[
-                            const SizedBox(height: 24),
-                            Text(
-                              '¿Necesitas otro certificado?',
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Genera uno manualmente con cualquier nombre, mes o puntaje.',
-                            ),
-                            const SizedBox(height: 12),
-                            FilledButton.icon(
-                              icon: const Icon(Icons.edit_document),
-                              label: const Text('Certificado manual'),
-                              onPressed: () =>
-                                  showManualCertificateDialog(context, players),
-                            ),
-                          ],
-                          if (me != null) ...[
-                            ..._buildMyCertificateHistory(
-                              _myWonMonths(entries, players, me, allOverrides),
-                            ),
-                            ..._buildMySecondPlaceHistory(
-                              _mySecondPlaceMonths(
-                                entries,
-                                players,
-                                me,
-                                allOverrides,
+                            wins:
+                                (override?['secondPlaceWins'] as num?)
+                                    ?.toInt() ??
+                                0,
+                            losses:
+                                (override?['secondPlaceLosses'] as num?)
+                                    ?.toInt() ??
+                                0,
+                          );
+                        }
+
+                        // Cuántas ganadas me faltan para alcanzar al líder este
+                        // mes (solo tiene sentido si todavía no soy yo quien va
+                        // arriba), para elegir un mensaje motivador acorde.
+                        int? gapToLeader;
+                        if (leader != null && me != null && !isMeTheLeader) {
+                          final myWins = entries
+                              .where(
+                                (e) =>
+                                    e.playerId == me!.id &&
+                                    e.isWin &&
+                                    e.createdAt.year == _selectedMonth.year &&
+                                    e.createdAt.month == _selectedMonth.month,
+                              )
+                              .length;
+                          gapToLeader = leader.wins - myWins;
+                        }
+
+                        return StreamBuilder<Map<String, Map<String, dynamic>>>(
+                          stream: _allOverridesStream,
+                          builder: (context, allOverridesSnap) {
+                            final allOverrides = allOverridesSnap.data ?? {};
+                            final overridesRepo = context
+                                .read<MonthlyOverrideRepository>();
+
+                            return ListView(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                16,
+                                20,
+                                24 + MediaQuery.paddingOf(context).bottom,
                               ),
-                            ),
-                          ],
-                        ],
-                      );
-                    },
-                  );
-                },
-              );
-            },
-          );
-        },
+                              children: [
+                                MonthSelector(
+                                  month: _selectedMonth,
+                                  onChanged: _changeMonth,
+                                ),
+                                const SizedBox(height: 20),
+                                ..._buildChampionSection(
+                                  isAdmin,
+                                  leader,
+                                  secondPlace,
+                                  isMeTheLeader,
+                                  gapToLeader,
+                                  players.isEmpty,
+                                  !hasActivityThisMonth && override == null,
+                                  !hasActivityThisMonth && override != null,
+                                  () => _showSetOverrideDialog(
+                                    context,
+                                    overridesRepo,
+                                    players,
+                                    _selectedMonth,
+                                  ),
+                                  () => _showSetOverrideDialog(
+                                    context,
+                                    overridesRepo,
+                                    players,
+                                    _selectedMonth,
+                                    currentPlayer: leader?.player,
+                                    currentWins: leader?.wins ?? 1,
+                                    currentLosses: leader?.losses ?? 0,
+                                    currentSecondPlace:
+                                        overrideSecondPlacePlayer,
+                                    currentSecondPlaceWins:
+                                        (override?['secondPlaceWins'] as num?)
+                                            ?.toInt() ??
+                                        1,
+                                    currentSecondPlaceLosses:
+                                        (override?['secondPlaceLosses'] as num?)
+                                            ?.toInt() ??
+                                        0,
+                                  ),
+                                  () => overridesRepo.clearMonthlyOverride(
+                                    _selectedMonth,
+                                  ),
+                                ),
+                                if (isAdmin && secondPlace != null) ...[
+                                  const SizedBox(height: 12),
+                                  _SecondPlaceCard(
+                                    result: secondPlace,
+                                    monthLabel: DateFormat(
+                                      'MMMM yyyy',
+                                      'es',
+                                    ).format(_selectedMonth),
+                                  ),
+                                ],
+                                if (isAdmin || isGuest) ...[
+                                  const SizedBox(height: 22),
+                                  KTarjetaAccion(
+                                    icono: Icons.edit_document,
+                                    titulo: 'Certificado manual',
+                                    descripcion:
+                                        'Con cualquier nombre, mes o puntaje.',
+                                    textoBoton: 'Crear',
+                                    onTap: () => showManualCertificateDialog(
+                                      context,
+                                      players,
+                                    ),
+                                  ),
+                                ],
+                                if (me != null) ...[
+                                  ..._buildMyCertificateHistory(
+                                    _myWonMonths(
+                                      entries,
+                                      players,
+                                      me,
+                                      allOverrides,
+                                    ),
+                                  ),
+                                  ..._buildMySecondPlaceHistory(
+                                    _mySecondPlaceMonths(
+                                      entries,
+                                      players,
+                                      me,
+                                      allOverrides,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -624,10 +649,9 @@ class _CertificadosTabState extends State<CertificadosTab> {
     // cerrado el mes, no hay nada que "voltear" — solo se informa quién
     // ganó (y el subcampeón, si hay), sin animar a remontar algo que ya
     // pasó.
-    final statusText = leader.isMonthOver
-        ? 'El ganador de $label fue ${leader.player.displayName}.'
-        : '${leader.player.displayName} va ganando este mes, pero el '
-              'resultado todavía no está definido.';
+    final subcampeonTexto = leader.isMonthOver && secondPlace != null
+        ? 'El subcampeón de $label fue ${secondPlace.player.displayName}.'
+        : null;
     final String? personalText;
     if (leader.isMonthOver) {
       personalText = null;
@@ -640,13 +664,25 @@ class _CertificadosTabState extends State<CertificadosTab> {
     }
 
     return [
-      if (isAdmin && !leader.isMonthOver) ...[
-        Text(
-          'Todavía no hay ganador oficial este mes.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-      ],
+      // Provisional contra oficial, de un vistazo: antes era una línea
+      // de texto gris encima de la tarjeta y se leía como relleno.
+      Align(
+        alignment: Alignment.centerLeft,
+        child: leader.isMonthOver
+            ? const KEtiqueta(
+                'Resultado oficial',
+                icono: Icons.verified_rounded,
+              )
+            : KEtiqueta(
+                'Provisional, el mes sigue',
+                icono: Icons.hourglass_bottom_rounded,
+                fondo: const Color(0x1FD6B46A),
+                color: context.esOscuro
+                    ? const Color(0xFFE0C486)
+                    : const Color(0xFF8A6B22),
+              ),
+      ),
+      const SizedBox(height: 10),
       MonthlyWinnerCard(
         result: leader,
         canGenerate: isAdmin,
@@ -679,31 +715,42 @@ class _CertificadosTabState extends State<CertificadosTab> {
           ],
         ),
       ],
-      const SizedBox(height: 16),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+      // Ya no se repite "el ganador de X fue Y": eso lo dice la
+      // tarjeta de arriba. Aquí queda solo lo que añade algo — el
+      // subcampeón y el mensaje de ánimo mientras el mes sigue.
+      if (subcampeonTexto != null || personalText != null) ...[
+        const SizedBox(height: 12),
+        KTarjeta(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(statusText),
-              if (leader.isMonthOver && secondPlace != null) ...[
-                const SizedBox(height: 4),
-                Text('El subcampeón fue ${secondPlace.player.displayName}.'),
-              ],
+              if (subcampeonTexto != null)
+                Text(
+                  subcampeonTexto,
+                  style: TextStyle(
+                    fontFamily: 'DMSans',
+                    fontSize: 13.5,
+                    height: 1.45,
+                    color: context.kTextoSuave,
+                  ),
+                ),
               if (personalText != null) ...[
-                const SizedBox(height: 8),
+                if (subcampeonTexto != null) const SizedBox(height: 8),
                 Text(
                   personalText,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  style: TextStyle(
+                    fontFamily: 'Poppins',
                     fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    height: 1.4,
+                    color: context.kTexto,
                   ),
                 ),
               ],
             ],
           ),
         ),
-      ),
+      ],
     ];
   }
 
@@ -716,36 +763,23 @@ class _CertificadosTabState extends State<CertificadosTab> {
     if (won.isEmpty) {
       return [
         const SizedBox(height: 28),
-        Text(
-          'Mis certificados',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Todavía no tienes ningún mes ganado. Cuando ganes uno, va a '
-          'aparecer aquí.',
-          style: Theme.of(context).textTheme.bodySmall,
+        const KTituloSeccion('Mis certificados'),
+        const SizedBox(height: 12),
+        const KVacio(
+          icono: Icons.workspace_premium_outlined,
+          titulo: 'Todavía no has ganado un mes',
+          descripcion: 'Cuando ganes uno, su certificado aparecerá aquí.',
         ),
       ];
     }
 
     return [
       const SizedBox(height: 28),
-      Text(
-        'Mis certificados',
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        'Todos los meses que has ganado, para que los tengas a la mano.',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      const SizedBox(height: 8),
-      Card(
+      const KTituloSeccion('Mis certificados'),
+      const SizedBox(height: 12),
+      Container(
+        decoration: kTarjeta(context),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             for (var i = 0; i < won.length; i++) ...[
@@ -791,36 +825,23 @@ class _CertificadosTabState extends State<CertificadosTab> {
     if (second.isEmpty) {
       return [
         const SizedBox(height: 28),
-        Text(
-          'Mis certificados de subcampeón',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Todavía no has quedado de segundo lugar. Cuando pase, va a '
-          'aparecer aquí.',
-          style: Theme.of(context).textTheme.bodySmall,
+        const KTituloSeccion('Mis certificados de subcampeón'),
+        const SizedBox(height: 12),
+        const KVacio(
+          icono: Icons.military_tech_outlined,
+          titulo: 'Todavía no has quedado de segundo',
+          descripcion: 'Cuando pase, su certificado aparecerá aquí.',
         ),
       ];
     }
 
     return [
       const SizedBox(height: 28),
-      Text(
-        'Mis certificados de subcampeón',
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        'Todos los meses en que quedaste de segundo lugar.',
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
-      const SizedBox(height: 8),
-      Card(
+      const KTituloSeccion('Mis certificados de subcampeón'),
+      const SizedBox(height: 12),
+      Container(
+        decoration: kTarjeta(context),
+        clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
             for (var i = 0; i < second.length; i++) ...[

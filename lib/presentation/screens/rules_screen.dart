@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../domain/entities/rule.dart';
 import '../../domain/repositories/rules_repository.dart';
 import '../controllers/auth_controller.dart';
+import '../widgets/home_hero_header.dart' show HeroPalette;
+import '../widgets/kapicua_ui.dart';
 // Diferido: ver la nota en certificate_screen.dart.
 import '../services/print_service.dart' deferred as impresion;
 
@@ -20,53 +22,80 @@ class RulesScreen extends StatelessWidget {
       builder: (context, snapshot) {
         final ruleList = snapshot.data ?? [];
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Reglas'),
-            actions: [
-              if (ruleList.isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.share_outlined),
-                  tooltip: 'Compartir reglas',
-                  onPressed: () => _shareRules(context, ruleList),
-                ),
-            ],
-          ),
-          body: snapshot.hasError
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'No se pudieron cargar las reglas. Revisa tu '
-                      'conexión e intenta de nuevo.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
-              : !snapshot.hasData
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                  children: [
-                    const _BibleVerseCard(),
-                    const SizedBox(height: 12),
-                    if (isAdmin) ...[
-                      _AddRuleCard(
-                        onAdd: () => _showRuleDialog(context, rules),
+          backgroundColor: HeroPalette.background,
+          body: Column(
+            children: [
+              KEncabezado(
+                titulo: 'Reglas',
+                subtitulo: 'Lo que acordamos en la mesa.',
+                accion: ruleList.isEmpty
+                    ? null
+                    : KBotonEncabezado(
+                        icono: Icons.share_outlined,
+                        tooltip: 'Compartir reglas',
+                        onTap: () => _shareRules(context, ruleList),
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                    if (ruleList.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Center(
-                          child: Text('Todavía no hay reglas agregadas.'),
+              ),
+              Expanded(
+                child: snapshot.hasError
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'No se pudieron cargar las reglas. Revisa tu '
+                            'conexión e intenta de nuevo.',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       )
-                    else
-                      for (var i = 0; i < ruleList.length; i++)
-                        _ruleTile(context, rules, isAdmin, i + 1, ruleList[i]),
-                  ],
-                ),
+                    : !snapshot.hasData
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView(
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          16,
+                          20,
+                          24 + MediaQuery.paddingOf(context).bottom,
+                        ),
+                        children: [
+                          const _BibleVerseCard(),
+                          if (isAdmin) ...[
+                            const SizedBox(height: 16),
+                            KTarjetaAccion(
+                              icono: Icons.rule_rounded,
+                              titulo: 'Agregar una regla',
+                              descripcion: 'Lo que falte por acordar.',
+                              textoBoton: 'Agregar',
+                              iconoBoton: Icons.add_rounded,
+                              onTap: () => _showRuleDialog(context, rules),
+                            ),
+                          ],
+                          const SizedBox(height: 22),
+                          if (ruleList.isEmpty)
+                            const KVacio(
+                              icono: Icons.rule_outlined,
+                              titulo: 'Todavía no hay reglas',
+                              descripcion:
+                                  'Cuando acuerden alguna, aparecerá aquí '
+                                  'numerada.',
+                            )
+                          else ...[
+                            KTituloSeccion('Las reglas (${ruleList.length})'),
+                            const SizedBox(height: 12),
+                            for (var i = 0; i < ruleList.length; i++)
+                              _ruleTile(
+                                context,
+                                rules,
+                                isAdmin,
+                                i + 1,
+                                ruleList[i],
+                              ),
+                          ],
+                        ],
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -79,39 +108,80 @@ class RulesScreen extends StatelessWidget {
     int number,
     Rule rule,
   ) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
-          child: Text(
-            '$number',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: colorScheme.primary,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: KTarjeta(
+        padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // El número en su cuadrito, como los iconos de Inicio.
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: context.kVerdePastel,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: context.kVerdeLegible,
+                ),
+              ),
             ),
-          ),
-        ),
-        title: Text(rule.text),
-        trailing: !isAdmin
-            ? null
-            : Row(
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(top: isAdmin ? 6 : 5, bottom: 2),
+                child: Text(
+                  rule.text,
+                  style: TextStyle(
+                    fontFamily: 'DMSans',
+                    fontSize: 14,
+                    height: 1.45,
+                    color: context.kTexto,
+                  ),
+                ),
+              ),
+            ),
+            if (isAdmin)
+              // En columna y no en fila: con una regla larga, dos
+              // botones al lado dejaban el texto en un canuto.
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.edit_outlined),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      size: 19,
+                      color: context.kTextoSuave,
+                    ),
                     tooltip: 'Editar',
                     onPressed: () =>
                         _showRuleDialog(context, rules, rule: rule),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline),
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.delete_outline,
+                      size: 19,
+                      color: context.kTextoSuave,
+                    ),
                     tooltip: 'Borrar',
                     onPressed: () => _confirmDelete(context, rules, rule),
                   ),
                 ],
-              ),
+              )
+            else
+              const SizedBox(width: 6),
+          ],
+        ),
       ),
     );
   }
@@ -208,15 +278,14 @@ class _BibleVerseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
       decoration: BoxDecoration(
-        color: colorScheme.surface,
+        color: context.kVerdePastel,
         borderRadius: BorderRadius.circular(20),
         border: Border(
-          left: BorderSide(color: colorScheme.primary, width: 4),
+          left: BorderSide(color: context.kVerdeLegible, width: 4),
         ),
       ),
       child: Column(
@@ -226,14 +295,14 @@ class _BibleVerseCard extends StatelessWidget {
             '"Por eso, ya sea que estén comiendo, bebiendo o haciendo '
             'cualquier otra cosa, háganlo todo para la gloria de Dios."',
             style: TextStyle(
-              fontFamily: 'Poppins',
+              fontFamily: 'DMSans',
               fontStyle: FontStyle.italic,
               fontSize: 14,
-              height: 1.45,
-              color: colorScheme.onSurface,
+              height: 1.5,
+              color: context.kTexto,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerRight,
             child: Text(
@@ -242,95 +311,7 @@ class _BibleVerseCard extends StatelessWidget {
                 fontFamily: 'Poppins',
                 fontWeight: FontWeight.w600,
                 fontSize: 12.5,
-                color: colorScheme.primary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AddRuleCard extends StatelessWidget {
-  final VoidCallback onAdd;
-
-  const _AddRuleCard({required this.onAdd});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
-            child: Icon(Icons.rule_rounded, color: colorScheme.primary),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Reglas de la liga',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-                Text(
-                  'Agrega una nueva regla aquí.',
-                  style: TextStyle(
-                    fontFamily: 'Poppins',
-                    fontSize: 12.5,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Material(
-            color: colorScheme.primary,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: onAdd,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.add_rounded, color: Colors.white, size: 18),
-                    SizedBox(width: 6),
-                    Text(
-                      'Agregar',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
+                color: context.kVerdeLegible,
               ),
             ),
           ),

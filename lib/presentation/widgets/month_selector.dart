@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'kapicua_ui.dart';
+
 /// Selector de mes/año compartido entre Estadísticas y Certificados, ya
 /// que ambos son mensuales: al tocarlo se abre un calendario más grande
 /// para saltar directo a cualquier mes en vez de ir uno por uno.
@@ -18,29 +20,63 @@ class MonthSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = DateFormat('MMMM yyyy', 'es').format(month);
     final capitalized = label[0].toUpperCase() + label.substring(1);
-    return InkWell(
+    return KEscalaAlTocar(
       onTap: () async {
         final picked = await showMonthYearPicker(context, month);
         if (picked != null) onChanged(picked);
       },
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+        decoration: kTarjeta(context),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.calendar_month_rounded, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              capitalized,
-              style: const TextStyle(
-                fontFamily: 'Poppins',
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: context.kVerdePastel,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                Icons.calendar_month_rounded,
+                size: 19,
+                color: context.kVerdeLegible,
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.expand_more_rounded, size: 18),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Mes',
+                    style: TextStyle(
+                      fontFamily: 'DMSans',
+                      fontSize: 11.5,
+                      color: context.kTextoSuave,
+                    ),
+                  ),
+                  Text(
+                    capitalized,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Poppins',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15.5,
+                      height: 1.2,
+                      color: context.kTexto,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.expand_more_rounded,
+              size: 20,
+              color: context.kTextoSuave,
+            ),
           ],
         ),
       ),

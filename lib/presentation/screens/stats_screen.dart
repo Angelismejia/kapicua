@@ -18,6 +18,8 @@ import '../../domain/repositories/stats_repository.dart';
 import '../../domain/usecases/game_usecases.dart';
 import '../../domain/usecases/monthly_winner.dart';
 import '../controllers/auth_controller.dart';
+import '../widgets/home_hero_header.dart' show HeroPalette;
+import '../widgets/kapicua_ui.dart';
 import '../widgets/month_selector.dart';
 import '../widgets/photo_viewer.dart';
 import '../widgets/player_stat_history_dialog.dart';
@@ -130,190 +132,223 @@ class _StatsScreenState extends State<StatsScreen> {
     final gameRepo = context.read<GameRepository>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Estadísticas'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.info_outline_rounded),
-            tooltip: '¿Cómo se calcula?',
-            onPressed: () => _showHowItWorksDialog(context),
-          ),
-          IconButton(
-            icon: _sharing
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.share_outlined),
-            tooltip: 'Compartir estadísticas',
-            onPressed: _sharing ? null : _share,
-          ),
-        ],
-      ),
-      body: StreamBuilder<List<Player>>(
-        stream: _playersStream,
-        builder: (context, playersSnapshot) {
-          // Mientras no ha llegado ni un solo dato todavía (esta pantalla
-          // vuelve a empezar de cero cada vez que se visita, para
-          // resetear el mes), se muestra cargando en vez de la lista
-          // vacía — si no, se ve un parpadeo raro al cambiar de pestaña.
-          if (!playersSnapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final players = playersSnapshot.data ?? [];
-          return StreamBuilder<List<PlayerStatEntry>>(
-            stream: _entriesStream,
-            builder: (context, entriesSnapshot) {
-              if (!entriesSnapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final entries = (entriesSnapshot.data ?? []).where(
-                (e) =>
-                    e.createdAt.year == _selectedMonth.year &&
-                    e.createdAt.month == _selectedMonth.month,
-              );
-
-              final statsList = players.where((p) => p.active).map((player) {
-                var won = 0;
-                var lost = 0;
-                for (final e in entries) {
-                  if (e.playerId != player.id) continue;
-                  if (e.isWin) {
-                    won++;
-                  } else {
-                    lost++;
-                  }
-                }
-                return PlayerStats(
-                  player: player,
-                  gamesWon: won,
-                  gamesLost: lost,
-                );
-              }).toList();
-
-              // A partir del día 25 (o si el mes ya terminó), quien no
-              // llegue a las 40 manos no puede aparecer arriba en el
-              // orden aunque su porcentaje sea mejor que el de alguien
-              // que sí llegó.
-              final winsMap = {
-                for (final s in statsList) s.player.id: s.gamesWon,
-              };
-              final lossesMap = {
-                for (final s in statsList) s.player.id: s.gamesLost,
-              };
-              final qualifiedIds = qualifiedIdsForRanking(
-                winsMap,
-                lossesMap,
-                _selectedMonth,
-              );
-
-              final stats = statsList
-                ..sort((a, b) {
-                  if (qualifiedIds != null) {
-                    final aQualifies = qualifiedIds.contains(a.player.id);
-                    final bQualifies = qualifiedIds.contains(b.player.id);
-                    if (aQualifies != bQualifies) return aQualifies ? -1 : 1;
-                  }
-                  final pctCompare = b.winPercentage.compareTo(a.winPercentage);
-                  if (pctCompare != 0) return pctCompare;
-                  return b.gamesWon.compareTo(a.gamesWon);
-                });
-
-              final playerNames = {
-                for (final p in players) p.id: p.displayName,
-              };
-
-              return ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  if (entriesSnapshot.hasError)
-                    Card(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          'No se pudieron cargar las estadísticas: '
-                          '${entriesSnapshot.error}',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onErrorContainer,
+      backgroundColor: HeroPalette.background,
+      body: Column(
+        children: [
+          KEncabezado(
+            titulo: 'Estadísticas',
+            subtitulo: 'Cómo va la liga este mes.',
+            accion: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                KBotonEncabezado(
+                  icono: Icons.info_outline_rounded,
+                  tooltip: '¿Cómo se calcula?',
+                  onTap: () => _showHowItWorksDialog(context),
+                ),
+                const SizedBox(width: 8),
+                _sharing
+                    ? Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Center(
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
+                      )
+                    : KBotonEncabezado(
+                        icono: Icons.share_outlined,
+                        tooltip: 'Compartir estadísticas',
+                        onTap: _share,
                       ),
-                    ),
-                  if (isAdmin)
-                    StreamBuilder<List<Game>>(
-                      stream: _pendingStatsGamesStream,
-                      builder: (context, pendingSnap) {
-                        // Si alguno de los dos equipos tiene un jugador
-                        // que ya quedó inactivo, no se sugiere — no debe
-                        // aparecer nada de un inactivo en Estadísticas.
-                        final activeIds = players
-                            .where((p) => p.active)
-                            .map((p) => p.id)
-                            .toSet();
-                        final pending = (pendingSnap.data ?? [])
-                            .where(
-                              (g) => [
-                                ...g.teamAPlayerIds,
-                                ...g.teamBPlayerIds,
-                              ].every(activeIds.contains),
-                            )
-                            .toList();
-                        if (pending.isEmpty) return const SizedBox.shrink();
-                        return Column(
-                          children: [
-                            for (final game in pending)
-                              _PendingStatsCard(
-                                game: game,
-                                playerNames: playerNames,
-                                onAdd: () => applyGameStats(game),
-                                onIgnore: () =>
-                                    gameRepo.ignoreGameStats(game.id),
-                              ),
-                          ],
+              ],
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<List<Player>>(
+              stream: _playersStream,
+              builder: (context, playersSnapshot) {
+                // Mientras no ha llegado ni un solo dato todavía (esta pantalla
+                // vuelve a empezar de cero cada vez que se visita, para
+                // resetear el mes), se muestra cargando en vez de la lista
+                // vacía — si no, se ve un parpadeo raro al cambiar de pestaña.
+                if (!playersSnapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final players = playersSnapshot.data ?? [];
+                return StreamBuilder<List<PlayerStatEntry>>(
+                  stream: _entriesStream,
+                  builder: (context, entriesSnapshot) {
+                    if (!entriesSnapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final entries = (entriesSnapshot.data ?? []).where(
+                      (e) =>
+                          e.createdAt.year == _selectedMonth.year &&
+                          e.createdAt.month == _selectedMonth.month,
+                    );
+
+                    final statsList = players.where((p) => p.active).map((
+                      player,
+                    ) {
+                      var won = 0;
+                      var lost = 0;
+                      for (final e in entries) {
+                        if (e.playerId != player.id) continue;
+                        if (e.isWin) {
+                          won++;
+                        } else {
+                          lost++;
+                        }
+                      }
+                      return PlayerStats(
+                        player: player,
+                        gamesWon: won,
+                        gamesLost: lost,
+                      );
+                    }).toList();
+
+                    // A partir del día 25 (o si el mes ya terminó), quien no
+                    // llegue a las 40 manos no puede aparecer arriba en el
+                    // orden aunque su porcentaje sea mejor que el de alguien
+                    // que sí llegó.
+                    final winsMap = {
+                      for (final s in statsList) s.player.id: s.gamesWon,
+                    };
+                    final lossesMap = {
+                      for (final s in statsList) s.player.id: s.gamesLost,
+                    };
+                    final qualifiedIds = qualifiedIdsForRanking(
+                      winsMap,
+                      lossesMap,
+                      _selectedMonth,
+                    );
+
+                    final stats = statsList
+                      ..sort((a, b) {
+                        if (qualifiedIds != null) {
+                          final aQualifies = qualifiedIds.contains(a.player.id);
+                          final bQualifies = qualifiedIds.contains(b.player.id);
+                          if (aQualifies != bQualifies) {
+                            return aQualifies ? -1 : 1;
+                          }
+                        }
+                        final pctCompare = b.winPercentage.compareTo(
+                          a.winPercentage,
                         );
-                      },
-                    ),
-                  if (!isAdmin)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          'Sesión actual: ${context.read<AuthController>().currentUser?.email ?? '(sin correo)'} '
-                          '— no tiene permiso de administrador, por eso no puedes '
-                          'agregar ganadas/perdidas.',
+                        if (pctCompare != 0) return pctCompare;
+                        return b.gamesWon.compareTo(a.gamesWon);
+                      });
+
+                    final playerNames = {
+                      for (final p in players) p.id: p.displayName,
+                    };
+
+                    return ListView(
+                      padding: const EdgeInsets.all(20),
+                      children: [
+                        if (entriesSnapshot.hasError)
+                          Card(
+                            color: Theme.of(context).colorScheme.errorContainer,
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(
+                                'No se pudieron cargar las estadísticas: '
+                                '${entriesSnapshot.error}',
+                                style: TextStyle(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (isAdmin)
+                          StreamBuilder<List<Game>>(
+                            stream: _pendingStatsGamesStream,
+                            builder: (context, pendingSnap) {
+                              // Si alguno de los dos equipos tiene un jugador
+                              // que ya quedó inactivo, no se sugiere — no debe
+                              // aparecer nada de un inactivo en Estadísticas.
+                              final activeIds = players
+                                  .where((p) => p.active)
+                                  .map((p) => p.id)
+                                  .toSet();
+                              final pending = (pendingSnap.data ?? [])
+                                  .where(
+                                    (g) => [
+                                      ...g.teamAPlayerIds,
+                                      ...g.teamBPlayerIds,
+                                    ].every(activeIds.contains),
+                                  )
+                                  .toList();
+                              if (pending.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              return Column(
+                                children: [
+                                  for (final game in pending)
+                                    _PendingStatsCard(
+                                      game: game,
+                                      playerNames: playerNames,
+                                      onAdd: () => applyGameStats(game),
+                                      onIgnore: () =>
+                                          gameRepo.ignoreGameStats(game.id),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        if (!isAdmin)
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(
+                                'Sesión actual: ${context.read<AuthController>().currentUser?.email ?? '(sin correo)'} '
+                                '— no tiene permiso de administrador, por eso no puedes '
+                                'agregar ganadas/perdidas.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ),
+                        MonthSelector(
+                          month: _selectedMonth,
+                          onChanged: (m) => setState(() => _selectedMonth = m),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Toca el nombre de un jugador para ver su historial'
+                          '${isAdmin ? ' y agregar ganadas o perdidas' : ''}.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                      ),
-                    ),
-                  MonthSelector(
-                    month: _selectedMonth,
-                    onChanged: (m) => setState(() => _selectedMonth = m),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Toca el nombre de un jugador para ver su historial'
-                    '${isAdmin ? ' y agregar ganadas o perdidas' : ''}.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 12),
-                  RepaintBoundary(
-                    key: _shareKey,
-                    child: _StatsList(
-                      stats: stats,
-                      isAdmin: isAdmin,
-                      statsRepository: statsRepo,
-                      forMonth: _selectedMonth,
-                    ),
-                  ),
-                ],
-              );
-            },
-          );
-        },
+                        const SizedBox(height: 12),
+                        RepaintBoundary(
+                          key: _shareKey,
+                          child: _StatsList(
+                            stats: stats,
+                            isAdmin: isAdmin,
+                            statsRepository: statsRepo,
+                            forMonth: _selectedMonth,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -450,13 +485,14 @@ class _GuestStatsBodyState extends State<_GuestStatsBody> {
   }
 }
 
-const _kStatsPrimaryGreen = Color(0xFF2E6B3F);
-const _kStatsDarkCard = Color(0xFF1E2620);
-const _kStatsLightText = Color(0xFF2D2D2D);
+// Mismos tonos que Inicio (ver HeroPalette): antes eran parecidos
+// pero no iguales, y al pasar de una pestaña a otra se notaba.
+const _kStatsPrimaryGreen = Color(0xFF2D681F);
+const _kStatsLightText = Color(0xFF202420);
 const _kStatsDarkText = Color(0xFFEDF2ED);
-const _kStatsLightMuted = Color(0xFF6B756D);
+const _kStatsLightMuted = Color(0xFF757575);
 const _kStatsDarkMuted = Color(0xFFA9B4AA);
-const _kStatsLightGreenBg = Color(0xFFEAF6EB);
+const _kStatsLightGreenBg = Color(0xFFEAF2E3);
 const _kStatsDarkGreenBg = Color(0xFF203A28);
 
 /// Aviso para que el admin confirme (o ignore) sumar a Estadísticas el
@@ -556,37 +592,20 @@ class _StatsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = isDark ? _kStatsDarkCard : Colors.white;
     final textColor = isDark ? _kStatsDarkText : _kStatsLightText;
     final mutedColor = isDark ? _kStatsDarkMuted : _kStatsLightMuted;
 
     if (stats.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Text(
-          'Todavía no hay jugadores en la liga.',
-          style: TextStyle(fontFamily: 'Poppins', color: mutedColor),
-        ),
+      return const KVacio(
+        icono: Icons.groups_outlined,
+        titulo: 'Todavía no hay jugadores en la liga',
+        descripcion: 'Agrega jugadores desde Liga y empieza a anotar.',
       );
     }
 
     return Container(
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: kTarjeta(context),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           for (var i = 0; i < stats.length; i++) ...[
