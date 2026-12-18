@@ -18,7 +18,6 @@ import '../../domain/repositories/stats_repository.dart';
 import '../../domain/usecases/game_usecases.dart';
 import '../../domain/usecases/monthly_winner.dart';
 import '../controllers/auth_controller.dart';
-import '../widgets/home_hero_header.dart' show HeroPalette;
 import '../widgets/kapicua_ui.dart';
 import '../widgets/month_selector.dart';
 import '../widgets/photo_viewer.dart';
@@ -132,12 +131,11 @@ class _StatsScreenState extends State<StatsScreen> {
     final gameRepo = context.read<GameRepository>();
 
     return Scaffold(
-      backgroundColor: HeroPalette.background,
+      backgroundColor: context.kFondo,
       body: Column(
         children: [
           KEncabezado(
             titulo: 'Estadísticas',
-            icono: Icons.emoji_events_rounded,
             accion: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -398,12 +396,11 @@ class _GuestStatsBodyState extends State<_GuestStatsBody> {
   Widget build(BuildContext context) {
     final statsRepo = context.read<StatsRepository>();
     return Scaffold(
-      backgroundColor: HeroPalette.background,
+      backgroundColor: context.kFondo,
       body: Column(
         children: [
           KEncabezado(
             titulo: 'Estadísticas',
-            icono: Icons.emoji_events_rounded,
             accion: _sharing
                 ? Container(
                     width: 44,

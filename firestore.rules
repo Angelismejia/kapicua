@@ -31,6 +31,22 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Quien pertenece a la liga de la familia.
+    //
+    // Hoy esta lista NO decide nada todavia: isFamilyMember() sigue
+    // mirando solo que la sesion no sea anonima. Primero se llena la
+    // lista desde la app (Configuracion > Miembros de la liga) y, una
+    // vez comprobada, se cambia isFamilyMember() para que mire aqui.
+    // Hacerlo al reves dejaria fuera a todo el que faltara.
+    //
+    // Lectura para cualquier cuenta: la pantalla de miembros la
+    // necesita, y lo unico que hay aqui son uid, sin datos personales.
+    // Escritura solo para un admin.
+    match /members/{uid} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
     // Ganador declarado a mano por un admin para un mes sin ninguna
     // ganada/perdida registrada (ej. antes de usar la app).
     match /monthlyOverrides/{monthKey} {

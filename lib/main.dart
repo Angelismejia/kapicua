@@ -10,6 +10,7 @@ import 'data/repositories/firebase_auth_repository.dart';
 import 'data/repositories/firestore_admin_repository.dart';
 import 'data/repositories/firestore_game_repository.dart';
 import 'data/repositories/firestore_guest_repository.dart';
+import 'data/repositories/firestore_member_repository.dart';
 import 'data/repositories/firestore_monthly_override_repository.dart';
 import 'data/repositories/firestore_player_repository.dart';
 import 'data/repositories/firestore_rules_repository.dart';
@@ -20,6 +21,7 @@ import 'domain/repositories/admin_repository.dart';
 import 'domain/repositories/auth_repository.dart';
 import 'domain/repositories/game_repository.dart';
 import 'domain/repositories/guest_repository.dart';
+import 'domain/repositories/member_repository.dart';
 import 'domain/repositories/monthly_override_repository.dart';
 import 'domain/repositories/player_repository.dart';
 import 'domain/repositories/rules_repository.dart';
@@ -160,6 +162,7 @@ Widget _construirArbol(ThemeController themeController) {
   final adminRepository = FirestoreAdminRepository(db);
   final monthlyOverrideRepository = FirestoreMonthlyOverrideRepository(db);
   final guestRepository = FirestoreGuestRepository(db);
+  final memberRepository = FirestoreMemberRepository(db);
   final rulesRepository = FirestoreRulesRepository(db);
   final authController = AuthController(authRepository, adminRepository);
 
@@ -175,6 +178,7 @@ Widget _construirArbol(ThemeController themeController) {
         value: monthlyOverrideRepository,
       ),
       Provider<GuestRepository>.value(value: guestRepository),
+      Provider<MemberRepository>.value(value: memberRepository),
       Provider<RulesRepository>.value(value: rulesRepository),
       ChangeNotifierProvider<AuthController>.value(value: authController),
       ChangeNotifierProvider<ThemeController>.value(value: themeController),

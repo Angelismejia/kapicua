@@ -23,6 +23,14 @@ const _kBorde = Color(0xFFECEFE9);
 extension KapicuaColores on BuildContext {
   bool get esOscuro => Theme.of(this).brightness == Brightness.dark;
 
+  /// Fondo de la pantalla, detrás de las tarjetas. En claro es el
+  /// mismo gris cálido de Inicio; en oscuro hay que dejárselo al tema,
+  /// porque si se fija el claro el texto suelto (los títulos de
+  /// sección) queda blanco sobre blanco.
+  Color get kFondo => esOscuro
+      ? Theme.of(this).scaffoldBackgroundColor
+      : HeroPalette.background;
+
   /// Fondo de las tarjetas blancas.
   Color get kFondoTarjeta => esOscuro ? _kDarkCard : Colors.white;
 
@@ -100,15 +108,9 @@ class _KEscalaAlTocarState extends State<KEscalaAlTocar> {
 /// una línea debajo y un botón a la derecha.
 class KEncabezado extends StatelessWidget {
   final String titulo;
-  final IconData icono;
   final Widget? accion;
 
-  const KEncabezado({
-    super.key,
-    required this.titulo,
-    required this.icono,
-    this.accion,
-  });
+  const KEncabezado({super.key, required this.titulo, this.accion});
 
   @override
   Widget build(BuildContext context) {
@@ -129,30 +131,35 @@ class KEncabezado extends StatelessWidget {
           ),
         ),
         child: Padding(
-          // Bajo: solo el título y su icono. El relleno de abajo es el
-          // sitio que necesita la onda para no cortar nada.
-          padding: EdgeInsets.fromLTRB(20, arriba + 12, 16, 26),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(icono, size: 24, color: Colors.white),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  titulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Poppins',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 22,
-                    height: 1.15,
-                    color: Colors.white,
+          // La onda se come unos 23 px de abajo: con 26 de relleno el
+          // botón quedaba casi tocándola. Con 40 queda holgado, y el
+          // mismo número en las cuatro pantallas las deja iguales.
+          padding: EdgeInsets.fromLTRB(20, arriba + 14, 20, 40),
+          // Alto fijo: sin esto, Certificados (la única sin botón) se
+          // quedaba 19 px más baja que las demás y al cambiar de
+          // pestaña se veía el salto. 44 es el alto del botón.
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    titulo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Poppins',
+                      fontWeight: FontWeight.w700,
+                      fontSize: 22,
+                      height: 1.15,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
-              ?accion,
-            ],
+                ?accion,
+              ],
+            ),
           ),
         ),
       ),
@@ -332,11 +339,23 @@ class KTarjetaAccion extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, cajas) {
         // En 320 y 360 px el texto se queda sin sitio entre el icono y
-        // el botón; aquí todo encoge un punto y los textos pueden
-        // envolver las líneas que hagan falta en vez de recortarse.
+        // el botón; aquí todo encoge un punto y los textos envuelven
+        // las líneas que hagan falta en vez de recortarse.
         final estrecho = cajas.maxWidth < 370;
+        // Hasta 400 px el botón al lado deja al texto tan poco sitio
+        // que el título se parte en dos o tres líneas; ahí el botón
+        // baja y ocupa el ancho completo. Un iPhone 15 (390) entra en
+        // este caso, así que es el aspecto más común, no la excepción.
+        final apilado = cajas.maxWidth < 400;
         final relleno = estrecho ? 14.0 : 18.0;
         final cuadro = estrecho ? 40.0 : 46.0;
+
+        final boton = KBotonVerde(
+          texto: textoBoton,
+          icono: iconoBoton,
+          anchoCompleto: apilado,
+          onTap: onTap,
+        );
 
         return Container(
           width: double.infinity,
@@ -345,52 +364,57 @@ class KTarjetaAccion extends StatelessWidget {
             vertical: estrecho ? 13 : 16,
           ),
           decoration: kTarjeta(context),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: cuadro,
-                height: cuadro,
-                decoration: BoxDecoration(
-                  color: context.kVerdePastel,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icono,
-                  size: estrecho ? 21 : 24,
-                  color: context.kVerdeLegible,
-                ),
-              ),
-              SizedBox(width: estrecho ? 10 : 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      titulo,
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w700,
-                        fontSize: estrecho ? 15 : 16,
-                        height: 1.2,
-                        color: context.kTexto,
-                      ),
+              Row(
+                children: [
+                  Container(
+                    width: cuadro,
+                    height: cuadro,
+                    decoration: BoxDecoration(
+                      color: context.kVerdePastel,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      descripcion,
-                      style: TextStyle(
-                        fontFamily: 'DMSans',
-                        fontSize: estrecho ? 11.5 : 12.5,
-                        height: 1.3,
-                        color: context.kTextoSuave,
-                      ),
+                    child: Icon(
+                      icono,
+                      size: estrecho ? 21 : 24,
+                      color: context.kVerdeLegible,
                     ),
-                  ],
-                ),
+                  ),
+                  SizedBox(width: estrecho ? 10 : 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          titulo,
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            fontWeight: FontWeight.w700,
+                            fontSize: estrecho ? 15 : 16,
+                            height: 1.2,
+                            color: context.kTexto,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          descripcion,
+                          style: TextStyle(
+                            fontFamily: 'DMSans',
+                            fontSize: estrecho ? 11.5 : 12.5,
+                            height: 1.3,
+                            color: context.kTextoSuave,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!apilado) ...[SizedBox(width: estrecho ? 8 : 12), boton],
+                ],
               ),
-              SizedBox(width: estrecho ? 8 : 12),
-              KBotonVerde(texto: textoBoton, icono: iconoBoton, onTap: onTap),
+              if (apilado) ...[const SizedBox(height: 12), boton],
             ],
           ),
         );

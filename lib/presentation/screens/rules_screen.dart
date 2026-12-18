@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../domain/entities/rule.dart';
 import '../../domain/repositories/rules_repository.dart';
 import '../controllers/auth_controller.dart';
-import '../widgets/home_hero_header.dart' show HeroPalette;
 import '../widgets/kapicua_ui.dart';
 // Diferido: ver la nota en certificate_screen.dart.
 import '../services/print_service.dart' deferred as impresion;
@@ -22,12 +21,11 @@ class RulesScreen extends StatelessWidget {
       builder: (context, snapshot) {
         final ruleList = snapshot.data ?? [];
         return Scaffold(
-          backgroundColor: HeroPalette.background,
+          backgroundColor: context.kFondo,
           body: Column(
             children: [
               KEncabezado(
                 titulo: 'Reglas',
-                icono: Icons.rule_rounded,
                 accion: ruleList.isEmpty
                     ? null
                     : KBotonEncabezado(

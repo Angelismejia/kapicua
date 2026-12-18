@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'members_screen.dart';
+
 import '../../domain/entities/guest_session.dart';
 import '../../domain/repositories/game_repository.dart';
 import '../controllers/auth_controller.dart';
@@ -224,6 +226,20 @@ class HelpScreen extends StatelessWidget {
             ),
           ],
           if (isAdmin) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.verified_user_outlined),
+                title: const Text('Miembros de la liga'),
+                subtitle: const Text(
+                  'Quién puede ver y anotar partidas de la familia.',
+                ),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const MembersScreen()),
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
             Card(
               child: ListTile(

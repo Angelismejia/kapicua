@@ -10,7 +10,6 @@ import '../../domain/usecases/delete_player_permanently_usecase.dart';
 import '../../domain/usecases/merge_players_usecase.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/add_player_dialog.dart';
-import '../widgets/home_hero_header.dart' show HeroPalette;
 import '../widgets/kapicua_ui.dart';
 import '../widgets/merge_players_dialog.dart';
 import '../widgets/photo_viewer.dart';
@@ -32,14 +31,13 @@ class PlayersScreen extends StatelessWidget {
       builder: (context, snapshot) {
         final playerList = snapshot.data ?? [];
         return Scaffold(
-          backgroundColor: HeroPalette.background,
+          backgroundColor: context.kFondo,
           body: Column(
             children: [
               KEncabezado(
                 // En la pantalla se llama Jugadores; en la barra de
                 // abajo se queda como Liga.
                 titulo: 'Jugadores',
-                icono: Icons.groups_rounded,
                 accion: canManage && playerList.length >= 2
                     ? KBotonEncabezado(
                         icono: Icons.merge_type_rounded,

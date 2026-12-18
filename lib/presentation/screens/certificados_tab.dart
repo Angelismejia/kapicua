@@ -11,7 +11,6 @@ import '../../domain/repositories/player_repository.dart';
 import '../../domain/repositories/stats_repository.dart';
 import '../../domain/usecases/monthly_winner.dart';
 import '../controllers/auth_controller.dart';
-import '../widgets/home_hero_header.dart' show HeroPalette;
 import '../widgets/kapicua_ui.dart';
 import '../widgets/manual_certificate_dialog.dart';
 import '../widgets/month_selector.dart';
@@ -357,12 +356,11 @@ class _CertificadosTabState extends State<CertificadosTab> {
     final isGuest = context.read<GuestSession>().isGuest;
 
     return Scaffold(
-      backgroundColor: HeroPalette.background,
+      backgroundColor: context.kFondo,
       body: Column(
         children: [
           const KEncabezado(
             titulo: 'Certificados',
-            icono: Icons.workspace_premium_rounded,
           ),
           Expanded(
             child: StreamBuilder<List<Player>>(
@@ -669,7 +667,6 @@ class _CertificadosTabState extends State<CertificadosTab> {
         child: leader.isMonthOver
             ? const KEtiqueta(
                 'Resultado oficial',
-                icono: Icons.verified_rounded,
               )
             : KEtiqueta(
                 'Provisional, el mes sigue',
