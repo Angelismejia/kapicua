@@ -221,4 +221,98 @@ void main() {
       expect(leader.percentage, 100);
     });
   });
+
+  group('computeMonthlyRanking', () {
+    final playerC = Player(id: 'c', fullName: 'Carlos');
+
+    /// Arma las manos de un mes para un jugador: [wins] ganadas y
+    /// [losses] perdidas, repartidas en dias distintos.
+    List<PlayerStatEntry> manos(String id, int wins, int losses) => [
+      for (var i = 0; i < wins; i++)
+        PlayerStatEntry(
+          id: '$id-g$i',
+          playerId: id,
+          isWin: true,
+          createdAt: onDay(1 + (i % 27)),
+        ),
+      for (var i = 0; i < losses; i++)
+        PlayerStatEntry(
+          id: '$id-p$i',
+          playerId: id,
+          isWin: false,
+          createdAt: onDay(1 + (i % 27)),
+        ),
+    ];
+
+    test('sin ninguna entrada, tabla vacia', () {
+      expect(computeMonthlyRanking([], [playerA, playerB], month), isEmpty);
+    });
+
+    test('ordena por porcentaje, no por ganadas sueltas', () {
+      // El caso que hacia mentir al mensaje de Certificados: 11-6 esta
+      // a una sola ganada de 12-5, pero por porcentaje va por debajo,
+      // y con otro 11-6 delante queda tercero.
+      final entries = [
+        ...manos('a', 12, 5), // 70,6 %
+        ...manos('b', 11, 6), // 64,7 %
+        ...manos('c', 11, 6), // 64,7 %
+      ];
+      final tabla = computeMonthlyRanking(
+        entries,
+        [playerA, playerB, playerC],
+        month,
+      );
+      expect(tabla.map((f) => f.player.id).first, 'a');
+      expect(tabla.length, 3);
+      final puestoDeB = tabla.indexWhere((f) => f.player.id == 'b') + 1;
+      expect(
+        puestoDeB,
+        greaterThanOrEqualTo(2),
+        reason: 'con 11-6 frente a 12-5 no se va primero',
+      );
+    });
+
+    test('el primero de la tabla es el mismo que computeMonthlyWinner', () {
+      final entries = [
+        ...manos('a', 12, 5),
+        ...manos('b', 11, 6),
+      ];
+      final tabla = computeMonthlyRanking(entries, [playerA, playerB], month);
+      final campeon = computeMonthlyWinner(entries, [playerA, playerB], month);
+      expect(tabla.first.player.id, campeon!.player.id);
+    });
+
+    test('quien no llego a las manos minimas queda detras del que si', () {
+      final entries = [
+        // Pocas manos pero perfecto: no califica para el titulo.
+        ...manos('b', 3, 0),
+        // Muchas manos y buen porcentaje: califica.
+        ...manos('a', kMinGamesToWinMonth, 0),
+      ];
+      final tabla = computeMonthlyRanking(entries, [playerA, playerB], month);
+      expect(tabla.first.player.id, 'a');
+      expect(tabla.last.player.id, 'b');
+    });
+
+    test('quien solo perdio tambien sale en la tabla', () {
+      final entries = [...manos('a', 2, 0), ...manos('b', 0, 3)];
+      final tabla = computeMonthlyRanking(entries, [playerA, playerB], month);
+      expect(tabla.length, 2);
+      expect(tabla.last.player.id, 'b');
+    });
+
+    test('no cuenta las manos de otro mes', () {
+      final entries = [
+        ...manos('a', 2, 0),
+        PlayerStatEntry(
+          id: 'otro-mes',
+          playerId: 'b',
+          isWin: true,
+          createdAt: DateTime(2026, 4, 3),
+        ),
+      ];
+      final tabla = computeMonthlyRanking(entries, [playerA, playerB], month);
+      expect(tabla.map((f) => f.player.id), ['a']);
+    });
+  });
 }

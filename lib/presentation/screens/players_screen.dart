@@ -14,8 +14,27 @@ import '../widgets/kapicua_ui.dart';
 import '../widgets/merge_players_dialog.dart';
 import '../widgets/photo_viewer.dart';
 
-class PlayersScreen extends StatelessWidget {
+class PlayersScreen extends StatefulWidget {
   const PlayersScreen({super.key});
+
+  @override
+  State<PlayersScreen> createState() => _PlayersScreenState();
+}
+
+class _PlayersScreenState extends State<PlayersScreen> {
+  // Guardado una sola vez, como en las demás pantallas. Antes esta era
+  // la única que llamaba a watchAllPlayers() dentro de build(), y como
+  // también escucha al AuthController (para saber si eres admin), cada
+  // aviso de ese controlador creaba un stream nuevo: el StreamBuilder
+  // se quedaba otra vez sin datos y volvía a la ruedita. Con varios
+  // avisos seguidos, la pestaña Liga no llegaba a abrir nunca.
+  late Stream<List<Player>> _playersStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _playersStream = context.read<PlayerRepository>().watchAllPlayers();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +46,7 @@ class PlayersScreen extends StatelessWidget {
     final canManage = context.watch<AuthController>().isAdmin || isGuest;
 
     return StreamBuilder<List<Player>>(
-      stream: players.watchAllPlayers(),
+      stream: _playersStream,
       builder: (context, snapshot) {
         final playerList = snapshot.data ?? [];
         return Scaffold(
@@ -51,7 +70,18 @@ class PlayersScreen extends StatelessWidget {
                     : null,
               ),
               Expanded(
-                child: !snapshot.hasData
+                // Si el stream falla, antes se quedaba la ruedita dando
+                // vueltas para siempre y no había forma de saber qué
+                // pasó. Ahora lo dice y deja reintentar.
+                child: snapshot.hasError
+                    ? _ErrorDeLista(
+                        onReintentar: () => setState(() {
+                          _playersStream = context
+                              .read<PlayerRepository>()
+                              .watchAllPlayers();
+                        }),
+                      )
+                    : !snapshot.hasData
                     ? const Center(child: CircularProgressIndicator())
                     : ListView(
                         padding: EdgeInsets.fromLTRB(
@@ -484,6 +514,61 @@ class PlayersScreen extends StatelessWidget {
             child: const Text('Eliminar para siempre'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Lo que se ve cuando la lista de jugadores no carga, en vez de una
+/// ruedita eterna.
+class _ErrorDeLista extends StatelessWidget {
+  final VoidCallback onReintentar;
+
+  const _ErrorDeLista({required this.onReintentar});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 40,
+              color: context.kTextoSuave,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No se pudo cargar la liga',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+                color: context.kTexto,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Revisa tu conexión e inténtalo otra vez.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'DMSans',
+                fontSize: 12.5,
+                height: 1.3,
+                color: context.kTextoSuave,
+              ),
+            ),
+            const SizedBox(height: 16),
+            KBotonVerde(
+              texto: 'Reintentar',
+              icono: Icons.refresh_rounded,
+              onTap: onReintentar,
+            ),
+          ],
+        ),
       ),
     );
   }

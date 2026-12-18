@@ -309,3 +309,69 @@ MonthlyPercentageLeader? computeMonthlyPercentageLeader(
     losses: losses[best.id] ?? 0,
   );
 }
+
+/// La tabla del mes entera, en orden, con las mismas reglas con las que
+/// [computeMonthlyWinner] decide el campeón: manda el porcentaje de
+/// victorias, y quien no llegó a [kMinGamesToWinMonth] manos queda por
+/// debajo de quienes sí llegaron (si es que alguien llegó).
+///
+/// No la usan los certificados — esos siguen con sus propias funciones,
+/// intactas. Sirve para poder decirle a alguien en qué puesto va de
+/// verdad, en vez de deducirlo restando ganadas, que es engañoso:
+/// con 12-5 arriba y 11-6 abajo la resta da 1 y parece que estás a una
+/// ganada del primer puesto, cuando por porcentaje puedes ir último.
+List<MonthlyWinnerResult> computeMonthlyRanking(
+  List<PlayerStatEntry> entries,
+  List<Player> players,
+  DateTime month,
+) {
+  final winsCount = <String, int>{};
+  final lossesCount = <String, int>{};
+  for (final e in entries) {
+    if (e.createdAt.year != month.year || e.createdAt.month != month.month) {
+      continue;
+    }
+    if (e.isWin) {
+      winsCount[e.playerId] = (winsCount[e.playerId] ?? 0) + 1;
+    } else {
+      lossesCount[e.playerId] = (lossesCount[e.playerId] ?? 0) + 1;
+    }
+  }
+
+  final ids = {...winsCount.keys, ...lossesCount.keys};
+  if (ids.isEmpty) return const [];
+
+  bool qualifies(String id) =>
+      (winsCount[id] ?? 0) + (lossesCount[id] ?? 0) >= kMinGamesToWinMonth;
+  final anyoneQualifies = ids.any(qualifies);
+
+  final tabla = <MonthlyWinnerResult>[];
+  for (final id in ids) {
+    final player = players
+        .where((p) => p.id == id)
+        .cast<Player?>()
+        .firstWhere((_) => true, orElse: () => null);
+    if (player == null) continue;
+    tabla.add(
+      MonthlyWinnerResult(
+        player: player,
+        month: month,
+        wins: winsCount[id] ?? 0,
+        losses: lossesCount[id] ?? 0,
+      ),
+    );
+  }
+
+  tabla.sort((a, b) {
+    if (anyoneQualifies) {
+      final califA = qualifies(a.player.id);
+      final califB = qualifies(b.player.id);
+      if (califA != califB) return califA ? -1 : 1;
+    }
+    final porPct = b.winPercentage.compareTo(a.winPercentage);
+    if (porPct != 0) return porPct;
+    // A igual porcentaje, delante quien jugó más manos.
+    return b.totalGames.compareTo(a.totalGames);
+  });
+  return tabla;
+}

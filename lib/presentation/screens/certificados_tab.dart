@@ -467,22 +467,27 @@ class _CertificadosTabState extends State<CertificadosTab> {
                           );
                         }
 
-                        // Cuántas ganadas me faltan para alcanzar al líder este
-                        // mes (solo tiene sentido si todavía no soy yo quien va
-                        // arriba), para elegir un mensaje motivador acorde.
-                        int? gapToLeader;
-                        if (leader != null && me != null && !isMeTheLeader) {
-                          final myWins = entries
-                              .where(
-                                (e) =>
-                                    e.playerId == me!.id &&
-                                    e.isWin &&
-                                    e.createdAt.year == _selectedMonth.year &&
-                                    e.createdAt.month == _selectedMonth.month,
-                              )
-                              .length;
-                          gapToLeader = leader.wins - myWins;
-                        }
+                        // En qué puesto voy de verdad este mes, con el
+                        // mismo criterio con el que se decide el campeón
+                        // (porcentaje, no ganadas sueltas). Antes esto se
+                        // deducía restando ganadas al líder, y con 12-5
+                        // arriba y 11-6 tuyo la resta daba 1: te decía que
+                        // estabas cerca del primer puesto aunque fueras
+                        // último de la tabla.
+                        final tablaDelMes = computeMonthlyRanking(
+                          entries,
+                          players,
+                          _selectedMonth,
+                        );
+                        final indiceMio = me == null
+                            ? -1
+                            : tablaDelMes.indexWhere(
+                                (f) => f.player.id == me!.id,
+                              );
+                        final int? miPuesto = indiceMio < 0
+                            ? null
+                            : indiceMio + 1;
+                        final cuantosEnTabla = tablaDelMes.length;
 
                         return StreamBuilder<Map<String, Map<String, dynamic>>>(
                           stream: _allOverridesStream,
@@ -509,7 +514,8 @@ class _CertificadosTabState extends State<CertificadosTab> {
                                   leader,
                                   secondPlace,
                                   isMeTheLeader,
-                                  gapToLeader,
+                                  miPuesto,
+                                  cuantosEnTabla,
                                   players.isEmpty,
                                   !hasActivityThisMonth && override == null,
                                   !hasActivityThisMonth && override != null,
@@ -605,7 +611,8 @@ class _CertificadosTabState extends State<CertificadosTab> {
     MonthlyWinnerResult? leader,
     MonthlyWinnerResult? secondPlace,
     bool isMeTheLeader,
-    int? gapToLeader,
+    int? miPuesto,
+    int cuantosEnTabla,
     bool noPlayers,
     bool canSetOverride,
     bool isManualOverride,
@@ -648,16 +655,28 @@ class _CertificadosTabState extends State<CertificadosTab> {
     final subcampeonTexto = leader.isMonthOver && secondPlace != null
         ? 'El subcampeón de $label fue ${secondPlace.player.displayName}.'
         : null;
-    final String? personalText;
+    // El puesto va primero y con todas las letras: la frase que sigue
+    // es de ánimo, pero el dato es el dato y así no puede sonar a
+    // mentira. Si no he jugado nada este mes no salgo en la tabla y no
+    // se dice ningún puesto.
+    final puestoTexto = (miPuesto == null || cuantosEnTabla < 2)
+        ? null
+        : 'Este mes vas en el puesto $miPuesto de $cuantosEnTabla.';
+
+    final String? frase;
     if (leader.isMonthOver) {
-      personalText = null;
+      frase = null;
     } else if (isMeTheLeader) {
-      personalText = _pickMessage(_kLeaderMessages);
-    } else if (gapToLeader != null && gapToLeader >= 1 && gapToLeader <= 3) {
-      personalText = _pickMessage(_kCloseMessages);
+      frase = _pickMessage(_kLeaderMessages);
+    } else if (miPuesto == 2) {
+      frase = _pickMessage(_kCloseMessages);
     } else {
-      personalText = _pickMessage(_kBehindMessages);
+      frase = _pickMessage(_kBehindMessages);
     }
+
+    final personalText = frase == null
+        ? null
+        : (puestoTexto == null ? frase : '$puestoTexto $frase');
 
     return [
       // Provisional contra oficial, de un vistazo: antes era una línea
