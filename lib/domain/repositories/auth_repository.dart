@@ -28,7 +28,16 @@ abstract class AuthRepository {
   /// cambiar de identificador: todo lo que jugó se queda donde está y
   /// desde ahora puede volver a entrar desde cualquier teléfono.
   /// Devuelve null si salió bien, o el motivo si no.
-  Future<String?> linkGuestWithEmail(String email, String password);
+  ///
+  /// [conProgreso] solo cambia el aviso de "ese correo ya existe": el
+  /// invitado lleva partidas encima y hay que advertirle que las
+  /// perdería, pero quien viene del registro familiar abrió la sesión
+  /// anónima hace un minuto y no tiene nada que perder.
+  Future<String?> linkGuestWithEmail(
+    String email,
+    String password, {
+    bool conProgreso = true,
+  });
 
   Future<void> signOut();
 }

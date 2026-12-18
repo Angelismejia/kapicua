@@ -1,0 +1,198 @@
+// PASO 2 — NO DESPLEGADO TODAVIA.
+//
+// Esta es la version de firestore.rules que cierra de verdad la entrada
+// a la liga familiar. Se despliega cuando la lista /members este
+// completa y comprobada, y no antes: hoy isFamilyMember() acepta
+// cualquier cuenta de correo, y esto la obliga a estar en la lista.
+//
+// Orden seguro:
+//   1. Desplegar la app que apunta sola a la gente en /members
+//      (ya hecha: ver _asegurarMiembro en auth_gate.dart).
+//   2. Esperar a que la familia abra la app, y mirar la lista en
+//      Configuracion > Miembros de la liga. Tienen que estar todos.
+//   3. Copiar este archivo sobre firestore.rules y desplegar.
+//
+// Lo que cambia respecto del archivo que esta en produccion:
+//   - isFamilyMember() exige documento en /members.
+//   - crear un jugador nuevo pasa a ser cosa de un admin: era la
+//     puerta por la que un desconocido se hacia su propio jugador,
+//     se apuntaba solo en /members y entraba.
+//   - vincularse a un jugador que ya existe y esta libre sigue abierto
+//     a cualquier cuenta real: esa es la puerta de entrada de alguien
+//     nuevo, y la protege el hecho de que un admin tuvo que crear su
+//     nombre antes.
+//
+// Efecto visible: "Soy nuevo en la liga" deja de funcionar por su
+// cuenta. Quien llegue nuevo necesita que un admin lo agregue primero
+// desde Jugadores, y luego elige su nombre de la lista al registrarse.
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Admin = correo en la lista fija (respaldo, debe ser igual a
+    // kAdminEmails en lib/domain/usecases/admin_access.dart, que decide
+    // que botones de admin mostrar en la app) o con documento propio en
+    // la coleccion "admins" (otorgado desde la app por otro admin).
+    function isAdmin() {
+      return request.auth != null &&
+        (request.auth.token.email.lower() in
+          ['angelismejia06@gmail.com', 'proniw83@gmail.com',
+           'angelmejia0183@gmail.com'] ||
+         exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // Cuenta con correo y contrasena, no un invitado anonimo. Por si
+    // sola ya no basta para ser de la familia: sirve para los pasos
+    // previos (vincularse a un jugador, apuntarse en la lista).
+    function isCuentaReal() {
+      return request.auth != null &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // De la familia es quien esta en la lista. Antes bastaba con tener
+    // una cuenta de correo cualquiera, y eso lo consigue en un minuto
+    // alguien que no tiene nada que ver con esta casa.
+    function isFamilyMember() {
+      return isCuentaReal() &&
+        exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+
+    // Lectura: cualquiera con cuenta puede ver quien es admin (para la
+    // pantalla de dar permisos). Escritura: solo un admin puede nombrar
+    // o quitar a otro.
+    match /admins/{uid} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // Quien pertenece a la liga de la familia.
+    //
+    // Hoy esta lista NO decide nada todavia: isFamilyMember() sigue
+    // mirando solo que la sesion no sea anonima. Primero se llena la
+    // lista desde la app (Configuracion > Miembros de la liga) y, una
+    // vez comprobada, se cambia isFamilyMember() para que mire aqui.
+    // Hacerlo al reves dejaria fuera a todo el que faltara.
+    //
+    // Lectura para cualquier cuenta: la pantalla de miembros la
+    // necesita, y lo unico que hay aqui son uid, sin datos personales.
+    match /members/{uid} {
+      allow read: if request.auth != null;
+
+      // Un admin manda sobre la lista entera.
+      allow write: if isAdmin();
+
+      // Y cada quien puede darse de alta a si mismo, pero solo si ya
+      // existe un jugador que apunta a su cuenta. Esa es la prueba: el
+      // documento dice de que jugador se trata y la regla comprueba
+      // que ese jugador tenga de verdad este uid.
+      //
+      // Esto no abre ninguna puerta nueva. Vincularse a un jugador ya
+      // exigia lo que exigia; aqui solo queda constancia de quien lo
+      // hizo, para que la lista se llene sola y pueda mandar despues
+      // sin dejar a nadie fuera el dia que se cierre isFamilyMember().
+      allow create: if request.auth != null &&
+        request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['desde', 'playerId', 'nota']) &&
+        request.resource.data.playerId is string &&
+        get(/databases/$(database)/documents/players/$(request.resource.data.playerId))
+          .data.get('authUid', null) == request.auth.uid;
+    }
+
+    // Ganador declarado a mano por un admin para un mes sin ninguna
+    // ganada/perdida registrada (ej. antes de usar la app).
+    match /monthlyOverrides/{monthKey} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    match /players/{playerId} {
+      // Hace falta una sesion, la que sea, para ver la lista. Antes esto
+      // era "allow read: if true" y cualquiera en internet podia pedir
+      // la coleccion entera y sacar nombres completos, apodos, fotos y
+      // el uid de cada cuenta, sin credencial ninguna.
+      //
+      // No se puede exigir isFamilyMember() todavia: quien se esta
+      // registrando necesita ver la lista para decir quien es, y en ese
+      // momento aun no tiene cuenta de correo. Por eso el registro abre
+      // primero una sesion anonima (SignupPinScreen) y la convierte en
+      // cuenta de verdad al terminar (CompleteProfileScreen), igual que
+      // ya hacia el invitado.
+      allow read: if request.auth != null;
+
+      // Crear un jugador nuevo es cosa de un admin, y nada mas. Era
+      // la puerta grande: cualquiera con un correo se creaba su propio
+      // jugador y con eso entraba a la liga. Quien llegue nuevo de
+      // verdad, que se lo agregue un admin desde Jugadores; despues se
+      // vincula el solo eligiendo su nombre de la lista.
+      allow create: if isAdmin();
+
+      // Editar un jugador ya existente: un admin puede editar cualquier
+      // campo; alguien de la familia solo puede (a) cambiar su propia
+      // foto/nombre/apodo, o (b) vincularse a un jugador todavia sin
+      // cuenta (authUid nulo o ni siquiera guardado todavia, para los
+      // jugadores viejos creados antes de que ese campo existiera)
+      // poniendo su propio uid. Nada mas, para que nadie pueda robarse
+      // la identidad de otro jugador.
+      // isCuentaReal y no isFamilyMember: quien se esta vinculando
+      // todavia no esta en la lista — vincularse es justo lo que le
+      // permite entrar en ella. Sigue sin poder tocar al jugador de
+      // otro, que es lo que importa.
+      allow update: if isAdmin() ||
+        (isCuentaReal() &&
+         resource.data.get('authUid', null) == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['photoBase64', 'fullName', 'shortName'])) ||
+        (isCuentaReal() &&
+         resource.data.get('authUid', null) == null &&
+         request.resource.data.authUid == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['authUid']));
+
+      allow delete: if isAdmin();
+
+      match /statEntries/{entryId} {
+        allow read: if request.auth != null;
+        allow write: if isAdmin();
+      }
+    }
+
+    // Regla aparte (con comodin) para las consultas "collection group" de
+    // statEntries (buscan en todas las subcolecciones a la vez): la regla
+    // anidada de arriba no alcanza a cubrir ese tipo de consulta. Solo
+    // para la familia: esta consulta trae las estadisticas de TODOS (la
+    // familia y cada invitado), y un invitado anonimo no tiene por que
+    // verlas — el invitado lee las suyas directo de su propio espacio
+    // (cubierto por la regla de guestSpaces).
+    match /{path=**}/statEntries/{entryId} {
+      allow read: if isFamilyMember();
+      allow write: if isAdmin();
+    }
+
+    // Reglas de la liga: las ve cualquier cuenta real de la familia (no
+    // los invitados, que tienen su propia liga aparte), pero solo un
+    // admin las agrega, edita o borra.
+    match /rules/{ruleId} {
+      allow read: if isFamilyMember();
+      allow write: if isAdmin();
+    }
+
+    match /games/{gameId} {
+      allow read, write: if isFamilyMember();
+
+      match /rounds/{roundId} {
+        allow read, write: if isFamilyMember();
+      }
+    }
+
+    // Espacio propio de quien no es parte de la familia: solo el dueño
+    // (mismo uid) puede leer o escribir su propia liga personal.
+    match /guestSpaces/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+      match /{document=**} {
+        allow read, write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}

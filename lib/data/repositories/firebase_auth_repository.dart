@@ -160,7 +160,11 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<String?> linkGuestWithEmail(String email, String password) async {
+  Future<String?> linkGuestWithEmail(
+    String email,
+    String password, {
+    bool conProgreso = true,
+  }) async {
     final usuario = _auth.currentUser;
     if (usuario == null) {
       return 'No hay ninguna sesión abierta.';
@@ -188,9 +192,12 @@ class FirebaseAuthRepository implements AuthRepository {
       if (e.code == 'email-already-in-use' ||
           e.code == 'credential-already-in-use' ||
           e.code == 'account-exists-with-different-credential') {
-        return 'Ese correo ya tiene una cuenta. Usa otro correo: si '
-            'inicias sesión con ese, entrarías a la otra cuenta y lo que '
-            'llevas jugado aquí se quedaría atrás.';
+        return conProgreso
+            ? 'Ese correo ya tiene una cuenta. Usa otro correo: si '
+                  'inicias sesión con ese, entrarías a la otra cuenta y lo '
+                  'que llevas jugado aquí se quedaría atrás.'
+            : 'Ese correo ya tiene una cuenta. Usa otro, o vuelve atrás e '
+                  'inicia sesión con él.';
       }
       if (e.code == 'provider-already-linked') {
         return 'Esta sesión ya tiene un correo vinculado.';

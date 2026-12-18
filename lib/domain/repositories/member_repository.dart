@@ -16,4 +16,22 @@ abstract class MemberRepository {
   Future<void> addMember(String uid, {String? nota});
 
   Future<void> removeMember(String uid);
+
+  /// Si esta cuenta ya figura en la lista.
+  Future<bool> isMember(String uid);
+
+  /// Darse de alta uno mismo, con el jugador que ya apunta a su cuenta
+  /// como prueba. Las reglas comprueban esa prueba: no se puede meter
+  /// en la lista quien no tenga un jugador vinculado a su uid.
+  ///
+  /// No concede nada nuevo — vincularse a un jugador ya exigía lo
+  /// mismo antes —, solo deja constancia de quién pasó por ahí, para
+  /// que esa constancia pueda mandar más adelante.
+  ///
+  /// Devuelve null si salió bien, o el motivo si no.
+  Future<String?> registerSelf({
+    required String uid,
+    required String playerId,
+    String? nota,
+  });
 }

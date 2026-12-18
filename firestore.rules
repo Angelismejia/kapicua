@@ -41,10 +41,27 @@ service cloud.firestore {
     //
     // Lectura para cualquier cuenta: la pantalla de miembros la
     // necesita, y lo unico que hay aqui son uid, sin datos personales.
-    // Escritura solo para un admin.
     match /members/{uid} {
       allow read: if request.auth != null;
+
+      // Un admin manda sobre la lista entera.
       allow write: if isAdmin();
+
+      // Y cada quien puede darse de alta a si mismo, pero solo si ya
+      // existe un jugador que apunta a su cuenta. Esa es la prueba: el
+      // documento dice de que jugador se trata y la regla comprueba
+      // que ese jugador tenga de verdad este uid.
+      //
+      // Esto no abre ninguna puerta nueva. Vincularse a un jugador ya
+      // exigia lo que exigia; aqui solo queda constancia de quien lo
+      // hizo, para que la lista se llene sola y pueda mandar despues
+      // sin dejar a nadie fuera el dia que se cierre isFamilyMember().
+      allow create: if request.auth != null &&
+        request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['desde', 'playerId', 'nota']) &&
+        request.resource.data.playerId is string &&
+        get(/databases/$(database)/documents/players/$(request.resource.data.playerId))
+          .data.get('authUid', null) == request.auth.uid;
     }
 
     // Ganador declarado a mano por un admin para un mes sin ninguna
@@ -55,10 +72,18 @@ service cloud.firestore {
     }
 
     match /players/{playerId} {
-      // Lectura publica (solo nombres/foto, sin estadisticas) para poder
-      // elegir tu jugador de la lista al registrarte, antes de crear la
-      // cuenta. El PIN familiar es el filtro real de quien se une.
-      allow read: if true;
+      // Hace falta una sesion, la que sea, para ver la lista. Antes esto
+      // era "allow read: if true" y cualquiera en internet podia pedir
+      // la coleccion entera y sacar nombres completos, apodos, fotos y
+      // el uid de cada cuenta, sin credencial ninguna.
+      //
+      // No se puede exigir isFamilyMember() todavia: quien se esta
+      // registrando necesita ver la lista para decir quien es, y en ese
+      // momento aun no tiene cuenta de correo. Por eso el registro abre
+      // primero una sesion anonima (SignupPinScreen) y la convierte en
+      // cuenta de verdad al terminar (CompleteProfileScreen), igual que
+      // ya hacia el invitado.
+      allow read: if request.auth != null;
 
       // Crear un jugador nuevo (ej. al registrarse) lo puede hacer
       // cualquier cuenta real de la familia, pero solo puede quedar

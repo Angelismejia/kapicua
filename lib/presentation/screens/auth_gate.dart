@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/entities/guest_session.dart';
 import '../../domain/entities/player.dart';
 import '../../domain/repositories/guest_repository.dart';
+import '../../domain/repositories/member_repository.dart';
 import '../../domain/repositories/player_repository.dart';
+import '../controllers/auth_controller.dart';
 import 'family_gate_screen.dart';
 import 'main_shell.dart';
 
@@ -18,6 +23,10 @@ import 'main_shell.dart';
 /// móviles, y 15 alcanzaba a mostrar "no hay conexión" con la conexión ya
 /// recuperándose.
 const _kGateTimeout = Duration(seconds: 25);
+
+/// Apuntarse en la lista de miembros no puede retrasar la entrada: si
+/// tarda más que esto se deja para el próximo arranque.
+const _kMiembroTimeout = Duration(seconds: 6);
 
 Widget _loadingScaffold() {
   return const Scaffold(
@@ -158,10 +167,67 @@ class _PlayerLookupGateState extends State<PlayerLookupGate> {
     if (kDebugMode) {
       debugPrint('[AuthGate] Consultando perfil en Firestore');
     }
+    final miembros = context.read<MemberRepository>();
+    final esAnonima = context.read<AuthController>().currentUser?.isAnonymous;
     _playerFuture = context
         .read<PlayerRepository>()
         .findPlayerByAuthUid(widget.uid)
-        .timeout(_kGateTimeout);
+        .timeout(_kGateTimeout)
+        .then((player) async {
+          // Quien tiene jugador vinculado y cuenta de verdad se apunta
+          // solo en la lista de miembros. Asi la lista se llena sola
+          // segun la gente va entrando, en vez de depender de que un
+          // admin se acuerde de pulsar un boton — que es justo lo que
+          // dejaria a alguien fuera el dia que la lista mande.
+          if (player != null && esAnonima == false) {
+            // Se espera a proposito, en vez de dejarlo suelto: cuando
+            // isFamilyMember() pase a mirar esta lista, entrar a Inicio
+            // sin estar apuntado daria permiso denegado al leer las
+            // partidas. Tiene su propio limite de tiempo y, si falla,
+            // no detiene nada.
+            await _asegurarMiembro(miembros, player);
+          }
+          return player;
+        });
+  }
+
+  /// Si falla, la persona entra igual y se vuelve a intentar la
+  /// próxima vez que abra la app: esto no debe poder dejar a nadie
+  /// fuera de su propia liga.
+  ///
+  /// Una vez apuntado se guarda una marca en el teléfono, para no
+  /// gastar una lectura de Firestore en cada arranque — el arranque es
+  /// justo lo que más se nota.
+  Future<void> _asegurarMiembro(
+    MemberRepository miembros,
+    Player player,
+  ) async {
+    final marca = 'miembro_${widget.uid}';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(marca) == true) return;
+
+      if (await miembros.isMember(widget.uid).timeout(_kMiembroTimeout)) {
+        await prefs.setBool(marca, true);
+        return;
+      }
+      final error = await miembros
+          .registerSelf(
+            uid: widget.uid,
+            playerId: player.id,
+            nota: player.fullName,
+          )
+          .timeout(_kMiembroTimeout);
+      if (error == null) {
+        await prefs.setBool(marca, true);
+      } else if (kDebugMode) {
+        debugPrint('[AuthGate] No se pudo apuntar en miembros: $error');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[AuthGate] No se pudo apuntar en miembros: $e');
+      }
+    }
   }
 
   @override

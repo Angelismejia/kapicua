@@ -1,0 +1,11 @@
+// Reglas con las que arranca el emulador. No se prueban: cada prueba
+// carga el archivo de reglas que le toca (../firestore.rules o
+// ../firestore.rules.paso2) con initializeTestEnvironment.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

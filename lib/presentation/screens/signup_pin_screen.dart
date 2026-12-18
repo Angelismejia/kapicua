@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../controllers/auth_controller.dart';
 import 'auth_screen.dart';
 import 'family_gate_screen.dart' show kFamilyPin;
 import 'select_player_screen.dart';
@@ -16,6 +18,7 @@ class SignupPinScreen extends StatefulWidget {
 class _SignupPinScreenState extends State<SignupPinScreen> {
   final _pinController = TextEditingController();
   String? _error;
+  bool _cargando = false;
 
   @override
   void dispose() {
@@ -71,6 +74,7 @@ class _SignupPinScreenState extends State<SignupPinScreen> {
                   obscureText: true,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
+                  enabled: !_cargando,
                   onSubmitted: (_) => _submitPin(),
                   decoration: InputDecoration(
                     labelText: 'PIN familiar',
@@ -82,8 +86,14 @@ class _SignupPinScreenState extends State<SignupPinScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: _submitPin,
-                    child: const Text('Confirmar'),
+                    onPressed: _cargando ? null : _submitPin,
+                    child: _cargando
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Confirmar'),
                   ),
                 ),
               ],
@@ -94,11 +104,32 @@ class _SignupPinScreenState extends State<SignupPinScreen> {
     );
   }
 
-  void _submitPin() {
+  Future<void> _submitPin() async {
     if (_pinController.text.trim() != kFamilyPin) {
       setState(() => _error = 'PIN incorrecto.');
       return;
     }
+
+    // La lista de jugadores ya no es publica: hay que llegar a ella con
+    // una sesion abierta. Se abre una anonima aqui y al final del
+    // registro se convierte en la cuenta de correo de verdad, sin
+    // cambiar de identificador (CompleteProfileScreen).
+    final auth = context.read<AuthController>();
+    if (auth.currentUser == null) {
+      setState(() {
+        _cargando = true;
+        _error = null;
+      });
+      final error = await auth.playWithoutAccount();
+      if (!mounted) return;
+      setState(() => _cargando = false);
+      if (error != null) {
+        setState(() => _error = error);
+        return;
+      }
+    }
+
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const SelectPlayerScreen()),

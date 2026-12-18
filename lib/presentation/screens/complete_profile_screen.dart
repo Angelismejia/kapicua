@@ -52,7 +52,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     final auth = context.read<AuthController>();
     final players = context.read<PlayerRepository>();
     final colorScheme = Theme.of(context).colorScheme;
-    final needsAccount = auth.currentUser == null;
+    // Una sesion anonima tambien necesita correo y contrasena: el
+    // registro familiar abre una para poder leer la lista de jugadores,
+    // pero una cuenta anonima no cuenta como familia (isFamilyMember en
+    // las reglas la rechaza), asi que sin este paso entraria a la liga
+    // y no podria ver ni las partidas ni las reglas.
+    final sesion = auth.currentUser;
+    final needsAccount = sesion == null || sesion.isAnonymous;
 
     return Scaffold(
       appBar: AppBar(
@@ -60,14 +66,12 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         actions: [
           TextButton(
             onPressed: () async {
-              if (needsAccount) {
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const AuthScreen()),
-                  (route) => false,
-                );
-                return;
+              // Cerrar siempre la sesion que haya: si se deja abierta la
+              // anonima del registro, al volver a abrir la app no se ve
+              // la pantalla de entrar sino el PIN familiar otra vez.
+              if (sesion != null) {
+                await auth.signOut();
               }
-              await auth.signOut();
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const AuthScreen()),
@@ -225,8 +229,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     setState(() => _loading = true);
 
     try {
-      var uid = auth.currentUser?.uid;
-      if (uid == null) {
+      final sesion = auth.currentUser;
+      var uid = sesion?.uid;
+      if (sesion == null || sesion.isAnonymous) {
         final email = _emailController.text.trim();
         final password = _passwordController.text;
         if (email.isEmpty || password.isEmpty) {
@@ -235,7 +240,16 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           );
           return;
         }
-        final error = await auth.signUp(email, password);
+        // Si ya hay sesion anonima (la que abrio el registro para poder
+        // leer la lista), se le engancha el correo en vez de crear otra
+        // cuenta: asi el uid no cambia y no queda una cuenta huerfana.
+        final error = sesion == null
+            ? await auth.signUp(email, password)
+            : await auth.linkGuestWithEmail(
+                email,
+                password,
+                conProgreso: false,
+              );
         if (error != null) {
           if (!mounted) return;
           ScaffoldMessenger.of(
@@ -252,6 +266,20 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         }
       }
 
+      // Despues del enlace o del alta, la sesion tiene que existir si o
+      // si; si no esta, algo fallo antes y es mejor parar que escribir
+      // un jugador sin dueno.
+      final uidFinal = uid ?? auth.currentUser?.uid;
+      if (uidFinal == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo abrir tu sesión. Inténtalo de nuevo.'),
+          ),
+        );
+        return;
+      }
+
       String? error;
       if (_isNewPlayer) {
         final fullName = _fullNameController.text.trim();
@@ -265,10 +293,13 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         error = await players.createFamilyPlayerForSignup(
           fullName,
           shortName: _shortNameController.text,
-          authUid: uid,
+          authUid: uidFinal,
         );
       } else {
-        error = await players.linkPlayerToAuth(widget.selectedPlayerId!, uid);
+        error = await players.linkPlayerToAuth(
+          widget.selectedPlayerId!,
+          uidFinal,
+        );
       }
 
       if (error != null) {

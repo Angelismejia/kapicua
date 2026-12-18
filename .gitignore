@@ -49,3 +49,8 @@ app.*.map.json
 
 # PIN familiar (no debe subirse al repositorio)
 family_pin.local
+
+# Pruebas de reglas (dependencias de node)
+test_rules/node_modules/
+test_rules/package-lock.json
+test_rules/firestore-debug.log

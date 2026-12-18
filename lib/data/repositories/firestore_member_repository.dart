@@ -34,4 +34,32 @@ class FirestoreMemberRepository implements MemberRepository {
   Future<void> removeMember(String uid) async {
     await _col.doc(uid).delete();
   }
+
+  @override
+  Future<bool> isMember(String uid) async {
+    final doc = await _col.doc(uid).get();
+    return doc.exists;
+  }
+
+  @override
+  Future<String?> registerSelf({
+    required String uid,
+    required String playerId,
+    String? nota,
+  }) async {
+    try {
+      // set sin merge y con playerId dentro: las reglas solo dejan
+      // crear el documento si ese jugador apunta de vuelta a este uid.
+      await _col.doc(uid).set({
+        'desde': Timestamp.fromDate(DateTime.now()),
+        'playerId': playerId,
+        if (nota != null && nota.trim().isNotEmpty) 'nota': nota.trim(),
+      });
+      return null;
+    } on FirebaseException catch (e) {
+      return e.code;
+    } catch (e) {
+      return e.toString();
+    }
+  }
 }

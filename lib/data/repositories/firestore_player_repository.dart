@@ -251,6 +251,14 @@ class FirestorePlayerRepository implements PlayerRepository {
       );
       return null;
     } on FirebaseException catch (e) {
+      // Cuando crear jugadores pase a ser cosa de un admin (paso 2 de
+      // las reglas), este es el aviso que vera quien llegue nuevo sin
+      // que nadie lo haya agregado antes.
+      if (e.code == 'permission-denied') {
+        return 'Todavía no estás en la liga. Pídele a quien la maneja '
+            'que te agregue desde Jugadores, y luego elige tu nombre '
+            'de la lista.';
+      }
       return _signupErrorMessage(e.code);
     } catch (e) {
       return 'No se pudo completar: $e';
