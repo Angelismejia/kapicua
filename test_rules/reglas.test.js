@@ -88,30 +88,30 @@ async function sembrar(donde) {
   await donde.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'players/p-vinculado'), {
-      fullName: 'Angel Andy Mejia',
-      shortName: 'Andy',
+      fullName: 'Ana Perez',
+      shortName: 'Ana',
       active: true,
       authUid: FAMILIA,
       photoBase64: 'xxx',
     });
     await setDoc(doc(db, 'players/p-libre'), {
-      fullName: 'Napoleon Mejia',
-      shortName: 'Napo',
+      fullName: 'Nestor Perez',
+      shortName: 'Nestor',
       active: true,
       authUid: null,
     });
     // Vinculado a alguien que todavia no figura en /members: es el
     // caso de quien abre la app por primera vez despues del cambio.
     await setDoc(doc(db, 'players/p-vinculado-sin-apuntar'), {
-      fullName: 'Maria de los Angeles Fernandez',
-      shortName: 'Maria',
+      fullName: 'Marta Ruiz',
+      shortName: 'Marta',
       active: true,
       authUid: OTRO_FAMILIA,
     });
     // Jugador viejo, de antes de que existiera el campo authUid.
     await setDoc(doc(db, 'players/p-viejo'), {
-      fullName: 'Bladimir Melo Santana',
-      shortName: 'Bladimir',
+      fullName: 'Bruno Lopez',
+      shortName: 'Bruno',
       active: true,
     });
     await setDoc(doc(db, 'games/g1'), { fecha: 'hoy' });
@@ -190,7 +190,7 @@ describe('players: escritura (no cambia nada)', () => {
   test('cada quien cambia su propia foto y su nombre', async () => {
     const db = conCorreo(FAMILIA, FAMILIA_CORREO).firestore();
     await assertSucceeds(
-      updateDoc(doc(db, 'players/p-vinculado'), { shortName: 'Andycito' }),
+      updateDoc(doc(db, 'players/p-vinculado'), { shortName: 'Anita' }),
     );
   });
 
@@ -275,7 +275,7 @@ describe('members: apuntarse uno mismo', () => {
       setDoc(doc(db, 'members/' + OTRO_FAMILIA), {
         desde: new Date(),
         playerId: 'p-vinculado-sin-apuntar',
-        nota: 'Maria de los Angeles Fernandez',
+        nota: 'Marta Ruiz',
       }),
     );
   });

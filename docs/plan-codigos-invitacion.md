@@ -12,11 +12,11 @@ const String kFamilyPin = String.fromEnvironment('FAMILY_PIN', ...);
 ```
 
 Se inyecta en CI (`--dart-define=FAMILY_PIN=${{ secrets.FAMILY_PIN }}`), así que
-no está en el repositorio — pero sí queda escrito tal cual dentro de
+no está en el código fuente — pero sí queda escrito tal cual dentro de
 `main.dart.js`, que cualquiera descarga. En el bundle de producción se lee:
 
 ```
-if(B.p.c1(r.d.a.a)!=="2004")
+if(B.p.c1(r.d.a.a)!=="NNNN")   // el PIN real, en claro
 ```
 
 Lo comprueban dos pantallas, las dos **en el teléfono, no en el servidor**:
