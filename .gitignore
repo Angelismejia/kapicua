@@ -54,3 +54,9 @@ family_pin.local
 test_rules/node_modules/
 test_rules/package-lock.json
 test_rules/firestore-debug.log
+
+# Documentos de planificacion: se quedan en local. El repositorio es
+# publico y estos hablan de los agujeros que quedan abiertos y de los
+# planes de negocio; no tienen por que estar a la vista de nadie.
+docs/guia.md
+docs/plan-mas-familias.md
