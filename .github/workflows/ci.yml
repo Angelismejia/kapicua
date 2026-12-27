@@ -1,10 +1,31 @@
+# Pruebas de Kapicua. Este flujo NO publica nada.
+#
+# Desde el 27 de diciembre, integrar cambios y publicar son dos acciones
+# separadas a proposito:
+#
+#   - ci.yml (este)  -> comprueba. Corre solo, en cualquier rama.
+#   - publicar.yml   -> publica. Solo se inicia a mano, solo desde main,
+#                       y encima espera aprobacion en el entorno.
+#
+# Aqui no aparece ningun secreto, asi que ningun trabajo de este archivo
+# tiene con que autenticarse contra Firebase.
+
 name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si se empuja varias veces seguidas a la misma rama, deja correr solo la
+# ultima: no tiene sentido gastar maquinas en comprobar codigo que ya fue
+# reemplazado.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   analyze-and-test:
@@ -72,59 +93,6 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: pip install pyyaml==6.0.5
       - run: python herramientas/comprobar_candados.py
-
-  deploy:
-    # El deploy ahora exige DOS cosas antes de poder correr:
-    #
-    #  1. needs: que pasen los analisis, las pruebas de Dart y las
-    #     pruebas de reglas de Firestore. Si una sola falla, no publica.
-    #
-    #  2. environment: produccion. Con revisores obligatorios configurados
-    #     en los ajustes del repositorio, GitHub NO envia este trabajo a
-    #     ninguna maquina hasta que una persona autorizada lo apruebe a
-    #     mano, y los secretos del entorno no se entregan hasta entonces.
-    #
-    # Atencion: si el entorno "produccion" no esta configurado en los
-    # ajustes, GitHub lo crea solo y SIN reglas, y entonces esta linea no
-    # protege nada. Hay que configurarlo antes de fusionar este cambio.
-    needs: [analyze-and-test, reglas, candados]
-    environment: produccion
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
-        with:
-          # Fijada a proposito, no 'stable' a secas. Con el canal suelto
-          # GitHub instala el Flutter del dia: el 15 de diciembre paso a
-          # uno posterior a 3.47, donde package:flutter/material.dart
-          # quedo deprecado en favor de package:material_ui. Eso suelta
-          # un 'info' por cada archivo que lo importa, flutter analyze
-          # sale con codigo 1 y el deploy se salta sin que nadie se
-          # entere: la app se quedo sin publicar desde entonces.
-          #
-          # Ademas conviene que publique el mismo Flutter con el que se
-          # desarrolla y se prueba, no uno que nadie ha visto.
-          flutter-version: 3.44.4
-          channel: stable
-
-      - run: flutter pub get
-
-      # El PIN familiar se saca de un secret (nunca del código, para que
-      # no quede escrito en este repo público) — ver kFamilyPin en
-      # family_gate_screen.dart. Omitir este flag no da error: cae
-      # calladito al valor por defecto '0000' y rompe el ingreso
-      # familiar sin ningún aviso.
-      - run: flutter build web --release --dart-define=FAMILY_PIN=${{ secrets.FAMILY_PIN }}
-
-      - run: npm install -g firebase-tools@16.0.1
-
-      # Firebase descontinuó "firebase login:ci" / "--token" como forma
-      # de autenticar el deploy desde CI; el reemplazo oficial es
-      # autenticar con una cuenta de servicio de Google Cloud.
-      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-
-      - run: firebase deploy --only hosting --project kapicua-domino --non-interactive
+      # Y que el guardian de verdad detecta las roturas, no solo
+      # que dice que todo esta bien.
+      - run: python herramientas/probar_guardian.py
