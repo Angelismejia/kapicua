@@ -1,0 +1,148 @@
+# Publicar Kapicua en produccion.
+#
+# Este es el UNICO flujo que puede publicar, y no corre solo nunca:
+# no se dispara al empujar, ni al abrir un pull request, ni por horario.
+# Solo con el boton "Run workflow".
+#
+# Como se publica:
+#   GitHub -> Actions -> "Publicar en produccion" -> Run workflow ->
+#   elegir la rama main -> Run workflow -> y luego aprobar el trabajo.
+#
+# Fusionar un cambio en main ya NO publica nada. Son dos decisiones
+# distintas y se toman por separado.
+
+name: Publicar en produccion
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          # Fijada a proposito, no 'stable' a secas. Con el canal suelto
+          # GitHub instala el Flutter del dia: el 15 de diciembre paso a
+          # uno posterior a 3.47, donde package:flutter/material.dart
+          # quedo deprecado en favor de package:material_ui. Eso suelta
+          # un 'info' por cada archivo que lo importa, flutter analyze
+          # sale con codigo 1 y el deploy se salta sin que nadie se
+          # entere: la app se quedo sin publicar desde entonces.
+          #
+          # Ademas conviene que publique el mismo Flutter con el que se
+          # desarrolla y se prueba, no uno que nadie ha visto.
+          flutter-version: 3.44.4
+          channel: stable
+
+      - run: flutter pub get
+
+      - run: flutter analyze
+
+      - run: flutter test
+
+  # Las mismas pruebas de reglas que corre seguridad.yml. Estan aqui
+  # ademas porque un trabajo solo puede depender ("needs") de trabajos
+  # de SU PROPIO flujo: sin esta copia, el deploy no podria exigir que
+  # las reglas pasen. Este trabajo tampoco nombra ningun secreto.
+  reglas:
+    name: Reglas de Firestore
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: test_rules/package-lock.json
+
+      - run: npm install -g firebase-tools@16.0.1
+
+      - run: npm ci
+        working-directory: test_rules
+
+      - run: npm test
+        working-directory: test_rules
+
+  # Comprueba los propios flujos: que ningun trabajo con credenciales
+  # pueda correr sin aprobacion manual. Si alguien quita el candado, esto
+  # falla y el cambio no entra.
+  candados:
+    name: Candados de publicacion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: pip install pyyaml==6.0.5
+      - run: python herramientas/comprobar_candados.py
+      # Y que el guardian de verdad detecta las roturas, no solo
+      # que dice que todo esta bien.
+      - run: python herramientas/probar_guardian.py
+
+  deploy:
+    # Las tres barreras que tiene que pasar para publicar:
+    #
+    #  1. needs: que pasen los analisis, las 51 pruebas de Dart y las 40
+    #     de reglas, en ESTA misma ejecucion. No vale que pasaran ayer.
+    #
+    #  2. if: aunque alguien lance este flujo desde otra rama, el trabajo
+    #     de publicar no se crea. Solo main.
+    #
+    #  3. environment: produccion. GitHub no manda este trabajo a ninguna
+    #     maquina, ni le entrega los secretos, hasta que una persona
+    #     autorizada lo apruebe a mano.
+    #
+    # Atencion: si el entorno "produccion" no esta configurado en los
+    # ajustes del repositorio, GitHub lo crea solo y SIN reglas, y
+    # entonces la barrera 3 no protege nada.
+    needs: [analyze-and-test, reglas, candados]
+    if: github.ref == 'refs/heads/main'
+    environment: produccion
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          # Fijada a proposito, no 'stable' a secas. Con el canal suelto
+          # GitHub instala el Flutter del dia: el 15 de diciembre paso a
+          # uno posterior a 3.47, donde package:flutter/material.dart
+          # quedo deprecado en favor de package:material_ui. Eso suelta
+          # un 'info' por cada archivo que lo importa, flutter analyze
+          # sale con codigo 1 y el deploy se salta sin que nadie se
+          # entere: la app se quedo sin publicar desde entonces.
+          #
+          # Ademas conviene que publique el mismo Flutter con el que se
+          # desarrolla y se prueba, no uno que nadie ha visto.
+          flutter-version: 3.44.4
+          channel: stable
+
+      - run: flutter pub get
+
+      # El PIN familiar se saca de un secret (nunca del código, para que
+      # no quede escrito en este repo público) — ver kFamilyPin en
+      # family_gate_screen.dart. Omitir este flag no da error: cae
+      # calladito al valor por defecto '0000' y rompe el ingreso
+      # familiar sin ningún aviso.
+      - run: flutter build web --release --dart-define=FAMILY_PIN=${{ secrets.FAMILY_PIN }}
+
+      - run: npm install -g firebase-tools@16.0.1
+
+      # Firebase descontinuó "firebase login:ci" / "--token" como forma
+      # de autenticar el deploy desde CI; el reemplazo oficial es
+      # autenticar con una cuenta de servicio de Google Cloud.
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - run: firebase deploy --only hosting --project kapicua-domino --non-interactive
