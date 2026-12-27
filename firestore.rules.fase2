@@ -1,0 +1,291 @@
+rules_version = '2';
+
+// Reglas de la Fase 2. NO DESPLEGADAS. Se prueban en el emulador.
+//
+// Que cambia respecto a las de hoy:
+//
+//  1. Ser de la familia deja de significar "tener un correo" y pasa a
+//     significar "estar en /autorizados", una lista en la que nadie se
+//     puede apuntar solo.
+//  2. Los correos de administracion desaparecen de las reglas. La raiz
+//     de confianza pasa a ser /superadmins, que no se puede escribir
+//     desde ningun cliente: solo desde la consola de Firebase.
+//  3. Vincularse a una ficha exige una invitacion individual para ESA
+//     ficha, de un solo uso, con caducidad y revocable.
+//  4. Una cuenta no puede quedarse con dos fichas.
+//  5. Los invitados anonimos siguen exactamente igual.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Quien es quien ----------
+
+    function hayCuenta() {
+      return request.auth != null;
+    }
+
+    // Cuenta de verdad, no un invitado anonimo.
+    function noAnonimo() {
+      return hayCuenta() &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Correo comprobado. Solo se exige para ENTRAR (reclamar una
+    // invitacion, autorizarse, vincular una ficha), nunca para el uso
+    // diario: quien ya esta dentro no se ve afectado.
+    function verificado() {
+      return noAnonimo() && request.auth.token.email_verified == true;
+    }
+
+    // Raiz de confianza. Este documento NO se puede crear desde la app:
+    // solo a mano desde la consola de Firebase, que no pasa por estas
+    // reglas. Es el unico permiso que no depende de ningun otro.
+    function esSuperadmin() {
+      return hayCuenta() &&
+        exists(/databases/$(database)/documents/superadmins/$(request.auth.uid));
+    }
+
+    function revocado() {
+      return hayCuenta() &&
+        exists(/databases/$(database)/documents/revocations/$(request.auth.uid));
+    }
+
+    // Ya no hay lista de correos. Un admin es un documento en /admins,
+    // y a /admins solo escribe un superadmin.
+    function esAdmin() {
+      return !revocado() && (esSuperadmin() ||
+        (hayCuenta() &&
+         exists(/databases/$(database)/documents/admins/$(request.auth.uid))));
+    }
+
+    // Pertenecer a la liga: una sola lectura por el nombre del
+    // documento, sin buscar. Las reglas de Firestore no saben consultar,
+    // asi que la pertenencia tiene que estar en el nombre del documento.
+    function esMiembro() {
+      return noAnonimo() && !revocado() &&
+        exists(/databases/$(database)/documents/autorizados/$(request.auth.uid));
+    }
+
+    function esMiembroOAdmin() {
+      return esMiembro() || esAdmin();
+    }
+
+    // ---------- Invitaciones individuales ----------
+
+    function inv(codigo) {
+      return get(/databases/$(database)/documents/invitations/$(codigo)).data;
+    }
+
+    function invExiste(codigo) {
+      return codigo is string &&
+        exists(/databases/$(database)/documents/invitations/$(codigo));
+    }
+
+    // Sirve, no ha caducado, no esta revocada y le quedan usos.
+    function invUtilizable(codigo) {
+      return invExiste(codigo) &&
+        inv(codigo).revocada == false &&
+        inv(codigo).expira > request.time &&
+        inv(codigo).usos < inv(codigo).usosMax;
+    }
+
+    // Ya gastada por esta misma cuenta, y para esta ficha concreta.
+    function invGastadaPor(codigo, uid, ficha) {
+      return invExiste(codigo) &&
+        inv(codigo).revocada == false &&
+        inv(codigo).expira > request.time &&
+        inv(codigo).reclamadaPor == uid &&
+        inv(codigo).ficha == ficha;
+    }
+
+    function fichaLibre(ficha) {
+      return exists(/databases/$(database)/documents/players/$(ficha)) &&
+        get(/databases/$(database)/documents/players/$(ficha))
+          .data.get('authUid', null) == null;
+    }
+
+    // ---------- Raiz de confianza ----------
+
+    match /superadmins/{uid} {
+      // Cada quien puede comprobar si lo es (la app esconde o muestra el
+      // panel con esto), pero nadie puede listar ni escribir. Ni un
+      // admin, ni un superadmin, ni nadie: solo la consola.
+      allow get: if hayCuenta() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------- Administradores ----------
+
+    match /admins/{uid} {
+      allow get: if hayCuenta() && request.auth.uid == uid;
+      allow list: if esAdmin();
+      // Solo la superadministradora nombra o quita administradores.
+      allow create, update, delete: if esSuperadmin();
+    }
+
+    // Quitar el acceso a alguien. Si el documento existe, esa cuenta
+    // queda fuera. Por ausencia: nadie de la familia necesita que se le
+    // escriba nada para seguir dentro.
+    match /revocations/{uid} {
+      allow get: if hayCuenta() && request.auth.uid == uid;
+      allow list: if esAdmin();
+      allow create, update, delete: if esAdmin();
+    }
+
+    // ---------- El registro de autorizados ----------
+
+    match /autorizados/{uid} {
+      allow get: if hayCuenta() && request.auth.uid == uid;
+      allow list: if esAdmin();
+      allow update, delete: if esAdmin();
+
+      // Un admin autoriza a quien quiera. Y nadie mas, salvo el camino
+      // de abajo: una invitacion individual ya comprobada.
+      allow create: if esAdmin() ||
+        (verificado() &&
+         request.auth.uid == uid &&
+         request.resource.data.keys().hasOnly(['ficha', 'invitacion', 'desde']) &&
+         request.resource.data.ficha is string &&
+         // La invitacion tiene que estar gastada por ESTA cuenta y
+         // nombrar ESTA ficha.
+         invGastadaPor(request.resource.data.invitacion,
+                       request.auth.uid,
+                       request.resource.data.ficha) &&
+         // Y la ficha tiene que seguir sin dueño.
+         fichaLibre(request.resource.data.ficha));
+    }
+
+    // ---------- Invitaciones ----------
+
+    match /invitations/{codigo} {
+      // Se lee por el nombre exacto, que es un codigo largo y aleatorio.
+      // Listar esta prohibido: nadie puede pedir "dame todas".
+      allow get: if hayCuenta();
+      allow list: if esAdmin();
+
+      allow create: if esAdmin() &&
+        request.resource.data.keys().hasOnly(
+          ['ficha', 'nombre', 'expira', 'usos', 'usosMax',
+           'revocada', 'reclamadaPor', 'creadaPor']) &&
+        request.resource.data.ficha is string &&
+        request.resource.data.usos == 0 &&
+        request.resource.data.usosMax == 1 &&
+        request.resource.data.revocada == false &&
+        request.resource.data.reclamadaPor == null &&
+        request.resource.data.creadaPor == request.auth.uid &&
+        request.resource.data.expira > request.time;
+
+      allow delete: if esAdmin();
+
+      // Dos caminos de escritura, y nada mas:
+      //
+      //  a) Un admin la revoca.
+      //  b) Quien la recibe la gasta: de 0 usos a 1, poniendo su propio
+      //     uid. No puede cambiar a que ficha apunta, ni la caducidad,
+      //     ni resucitar una revocada, ni gastarla dos veces.
+      allow update: if
+        (esAdmin() &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['revocada'])) ||
+        (verificado() &&
+         invUtilizable(codigo) &&
+         request.resource.data.usos == resource.data.usos + 1 &&
+         request.resource.data.reclamadaPor == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['usos', 'reclamadaPor']));
+    }
+
+    // ---------- La liga de la familia ----------
+
+    match /players/{playerId} {
+      // Antes bastaba con tener cuenta. Ahora hay que ser de la liga.
+      allow get, list: if esMiembroOAdmin();
+
+      // Crear fichas pasa a ser cosa del admin. Antes podia hacerlo
+      // cualquier cuenta con correo, que es por donde entraba un
+      // desconocido.
+      allow create: if esAdmin();
+
+      allow delete: if esAdmin();
+
+      allow update: if esAdmin() ||
+        // (a) Cada quien edita su propia foto, nombre y apodo.
+        (esMiembro() &&
+         resource.data.get('authUid', null) == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['photoBase64', 'fullName', 'shortName'])) ||
+        // (b) Vincular la ficha a una cuenta. Exige que /autorizados ya
+        // diga que esta cuenta corresponde a ESTA ficha, lo que a su vez
+        // exigio una invitacion individual. Y la ficha tiene que estar
+        // libre: una ya vinculada no se puede robar.
+        (verificado() &&
+         resource.data.get('authUid', null) == null &&
+         request.resource.data.authUid == request.auth.uid &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['authUid']) &&
+         exists(/databases/$(database)/documents/autorizados/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/autorizados/$(request.auth.uid))
+           .data.ficha == playerId);
+
+      match /statEntries/{entryId} {
+        allow read: if esMiembroOAdmin();
+        allow write: if esAdmin();
+      }
+    }
+
+    // Consultas "collection group" de statEntries. Sigue haciendo falta
+    // para Estadisticas y Certificados de la familia.
+    //
+    // PENDIENTE, y lo digo sin adornos: este comodin alcanza tambien las
+    // subcolecciones de los invitados, asi que un miembro de la familia
+    // puede leer los apuntes de un invitado. No se puede acotar con
+    // reglas sin renombrar subcolecciones, y eso tocaria documentos
+    // historicos. La solucion limpia es cambiar la consulta de la app
+    // para que lea jugador por jugador, igual que ya hace la del
+    // invitado, y entonces borrar esta regla entera. Eso es codigo, no
+    // datos, y no cuesta nada.
+    //
+    // Mientras tanto queda acotado de "cualquiera con correo" a "los
+    // miembros autorizados", que es mucho menos gente.
+    match /{path=**}/statEntries/{entryId} {
+      allow read: if esMiembroOAdmin();
+      allow write: if esAdmin();
+    }
+
+    match /rules/{ruleId} {
+      allow read: if esMiembroOAdmin();
+      allow write: if esAdmin();
+    }
+
+    match /monthlyOverrides/{monthKey} {
+      allow read: if esMiembroOAdmin();
+      allow write: if esAdmin();
+    }
+
+    match /games/{gameId} {
+      allow read, write: if esMiembroOAdmin();
+
+      match /rounds/{roundId} {
+        allow read, write: if esMiembroOAdmin();
+      }
+    }
+
+    // La lista vieja. Se queda para no romper nada, pero ya no decide
+    // nada y nadie puede apuntarse solo: eso era el agujero.
+    match /members/{uid} {
+      allow read: if esMiembroOAdmin();
+      allow create, update, delete: if esAdmin();
+    }
+
+    // ---------- Invitados anonimos: SIN CAMBIOS ----------
+    //
+    // Identico a las reglas de hoy. Su espacio es suyo y nadie mas entra.
+    match /guestSpaces/{uid} {
+      allow read, write: if hayCuenta() && request.auth.uid == uid;
+
+      match /{document=**} {
+        allow read, write: if hayCuenta() && request.auth.uid == uid;
+      }
+    }
+  }
+}
