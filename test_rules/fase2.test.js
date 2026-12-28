@@ -14,7 +14,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, deleteDoc, updateDoc, addDoc,
-  collection, collectionGroup, getDocs, Timestamp,
+  collection, collectionGroup, getDocs, Timestamp, writeBatch,
 } from 'firebase/firestore';
 
 let e;
@@ -332,18 +332,33 @@ describe('4. Invitaciones individuales', () => {
 });
 
 // ====================================================================
-describe('5. Vincular una ficha: solo con invitacion para ESA ficha', () => {
-  async function gastar(codigo) {
-    await updateDoc(doc(dbNueva(), `invitations/${codigo}`),
-      { usos: 1, reclamadaPor: NUEVA });
+describe('5. Vincular una ficha: invitacion individual, todo en un envio', () => {
+  // Los tres pasos en un unico lote atomico, como hara la app:
+  // gastar la invitacion, autorizar la cuenta y vincular la ficha.
+  function loteEntrada(db, uid, codigo, ficha, cambios = {}) {
+    const b = writeBatch(db);
+    b.update(doc(db, `invitations/${codigo}`), { usos: 1, reclamadaPor: uid });
+    b.set(doc(db, `autorizados/${uid}`), {
+      ficha: cambios.autoriza || ficha, invitacion: codigo, desde: Timestamp.now(),
+    });
+    b.update(doc(db, `players/${cambios.vincula || ficha}`), { authUid: uid });
+    return b.commit();
   }
 
-  test('el camino completo funciona', async () => {
+  test('el camino completo, en un solo envio, funciona', async () => {
     await crearInvitacion('codigo-1', 'p-libre');
-    await gastar('codigo-1');
-    await assertSucceeds(setDoc(doc(dbNueva(), `autorizados/${NUEVA}`),
+    await assertSucceeds(loteEntrada(dbNueva(), NUEVA, 'codigo-1', 'p-libre'));
+  });
+
+  test('ATOMICO: hacerlo en dos pasos separados queda rechazado', async () => {
+    await crearInvitacion('codigo-1', 'p-libre');
+    // Paso 1 suelto: gastar la invitacion.
+    await assertSucceeds(updateDoc(doc(dbNueva(), 'invitations/codigo-1'),
+      { usos: 1, reclamadaPor: NUEVA }));
+    // Paso 2 suelto: ya no vale, porque la invitacion ya marca 1 uso.
+    // Asi no puede quedar una invitacion gastada sin cuenta autorizada.
+    await assertFails(setDoc(doc(dbNueva(), `autorizados/${NUEVA}`),
       { ficha: 'p-libre', invitacion: 'codigo-1', desde: Timestamp.now() }));
-    await assertSucceeds(updateDoc(doc(dbNueva(), 'players/p-libre'), { authUid: NUEVA }));
   });
 
   test('sin gastar la invitacion no se puede autorizar', async () => {
@@ -354,44 +369,47 @@ describe('5. Vincular una ficha: solo con invitacion para ESA ficha', () => {
 
   test('no se puede autorizar para una ficha distinta de la invitada', async () => {
     await crearInvitacion('codigo-1', 'p-libre');
-    await gastar('codigo-1');
-    await assertFails(setDoc(doc(dbNueva(), `autorizados/${NUEVA}`),
-      { ficha: 'p-libre2', invitacion: 'codigo-1', desde: Timestamp.now() }));
+    await assertFails(loteEntrada(dbNueva(), NUEVA, 'codigo-1', 'p-libre',
+      { autoriza: 'p-libre2', vincula: 'p-libre2' }));
   });
 
-  test('no se puede usar la invitacion de otra persona', async () => {
-    await crearInvitacion('codigo-1', 'p-libre', { usos: 1, reclamadaPor: 'uid-ajeno' });
-    await assertFails(setDoc(doc(dbNueva(), `autorizados/${NUEVA}`),
-      { ficha: 'p-libre', invitacion: 'codigo-1', desde: Timestamp.now() }));
+  test('no se puede vincular una ficha distinta de la autorizada', async () => {
+    await crearInvitacion('codigo-1', 'p-libre');
+    await assertFails(loteEntrada(dbNueva(), NUEVA, 'codigo-1', 'p-libre',
+      { vincula: 'p-libre2' }));
   });
 
   test('una invitacion para una ficha YA vinculada no sirve', async () => {
     await crearInvitacion('codigo-1', 'p-ana');
-    await gastar('codigo-1');
-    await assertFails(setDoc(doc(dbNueva(), `autorizados/${NUEVA}`),
-      { ficha: 'p-ana', invitacion: 'codigo-1', desde: Timestamp.now() }));
+    await assertFails(loteEntrada(dbNueva(), NUEVA, 'codigo-1', 'p-ana'));
   });
 
-  test('sin estar autorizado no se puede vincular la ficha', async () => {
+  test('sin invitacion ninguna no se puede vincular', async () => {
     await assertFails(updateDoc(doc(dbNueva(), 'players/p-libre'), { authUid: NUEVA }));
   });
 
-  test('autorizado para una ficha, no puede vincular otra', async () => {
+  test('REVOCADO: no vuelve a entrar con otra invitacion', async () => {
+    // Un admin le quito el documento de autorizados y lo dejo revocado.
+    await e.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(ctx.firestore(), `autorizados/${REVOCADO}`));
+    });
     await crearInvitacion('codigo-1', 'p-libre');
-    await gastar('codigo-1');
-    await setDoc(doc(dbNueva(), `autorizados/${NUEVA}`),
-      { ficha: 'p-libre', invitacion: 'codigo-1', desde: Timestamp.now() });
-    await assertFails(updateDoc(doc(dbNueva(), 'players/p-libre2'), { authUid: NUEVA }));
+    await assertFails(loteEntrada(dbRevocado(), REVOCADO, 'codigo-1', 'p-libre'));
+    // Ni siquiera puede gastar la invitacion por su cuenta.
+    await assertFails(updateDoc(doc(dbRevocado(), 'invitations/codigo-1'),
+      { usos: 1, reclamadaPor: REVOCADO }));
+  });
+
+  test('DOS A LA VEZ: la segunda persona no se queda con la misma ficha', async () => {
+    await crearInvitacion('codigo-a', 'p-libre');
+    await crearInvitacion('codigo-b', 'p-libre');
+    await assertSucceeds(loteEntrada(dbNueva(), NUEVA, 'codigo-a', 'p-libre'));
+    await assertFails(loteEntrada(dbDescono(), DESCONOCIDO, 'codigo-b', 'p-libre'));
   });
 
   test('SIN DUPLICADOS: quien ya esta autorizado no se autoriza otra vez', async () => {
-    await crearInvitacion('codigo-2', 'p-libre2');
-    await updateDoc(doc(dbFamilia(), 'invitations/codigo-2'), { usos: 1, reclamadaPor: FAMILIA })
-      .catch(() => {});
-    // Aunque consiguiera gastarla, ya tiene documento en autorizados y
-    // sobrescribirlo es cosa de un admin.
-    await assertFails(setDoc(doc(dbFamilia(), `autorizados/${FAMILIA}`),
-      { ficha: 'p-libre2', invitacion: 'codigo-2', desde: Timestamp.now() }));
+    await crearInvitacion('codigo-1', 'p-libre');
+    await assertFails(loteEntrada(dbFamilia(), FAMILIA, 'codigo-1', 'p-libre'));
   });
 
   test('no se puede robar una ficha que ya tiene dueño', async () => {

@@ -76,6 +76,13 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/invitations/$(codigo)).data;
     }
 
+    // Como quedara la invitacion DESPUES de este envio. getAfter ve los
+    // demas documentos del mismo lote; si no se tocan, devuelve lo mismo
+    // que get. Es lo que permite validar varios documentos a la vez.
+    function invDespues(codigo) {
+      return getAfter(/databases/$(database)/documents/invitations/$(codigo)).data;
+    }
+
     function invExiste(codigo) {
       return codigo is string &&
         exists(/databases/$(database)/documents/invitations/$(codigo));
@@ -89,13 +96,24 @@ service cloud.firestore {
         inv(codigo).usos < inv(codigo).usosMax;
     }
 
-    // Ya gastada por esta misma cuenta, y para esta ficha concreta.
-    function invGastadaPor(codigo, uid, ficha) {
+    // Gastada por esta cuenta, para esta ficha, EN ESTE MISMO ENVIO.
+    //
+    // La clave es exigir 0 antes y 1 despues: eso solo puede cumplirse
+    // si el gasto de la invitacion y la creacion de /autorizados viajan
+    // en el mismo lote atomico. Si se intentan por separado, al llegar
+    // el segundo la invitacion ya marca 1 y la regla lo rechaza.
+    //
+    // Asi, o entran las dos cosas o no entra ninguna: un corte de
+    // internet no puede dejar una invitacion gastada sin cuenta
+    // autorizada, ni al reves.
+    function invGastadaEnEsteEnvio(codigo, uid, ficha) {
       return invExiste(codigo) &&
-        inv(codigo).revocada == false &&
-        inv(codigo).expira > request.time &&
-        inv(codigo).reclamadaPor == uid &&
-        inv(codigo).ficha == ficha;
+        inv(codigo).usos == 0 &&
+        invDespues(codigo).usos == 1 &&
+        invDespues(codigo).reclamadaPor == uid &&
+        invDespues(codigo).ficha == ficha &&
+        invDespues(codigo).revocada == false &&
+        invDespues(codigo).expira > request.time;
     }
 
     function fichaLibre(ficha) {
@@ -143,14 +161,17 @@ service cloud.firestore {
       // de abajo: una invitacion individual ya comprobada.
       allow create: if esAdmin() ||
         (verificado() &&
+         // Una cuenta revocada no vuelve a entrar con otra invitacion.
+         // Hace falta que un admin le quite antes la revocacion.
+         !revocado() &&
          request.auth.uid == uid &&
          request.resource.data.keys().hasOnly(['ficha', 'invitacion', 'desde']) &&
          request.resource.data.ficha is string &&
-         // La invitacion tiene que estar gastada por ESTA cuenta y
-         // nombrar ESTA ficha.
-         invGastadaPor(request.resource.data.invitacion,
-                       request.auth.uid,
-                       request.resource.data.ficha) &&
+         // La invitacion tiene que gastarse en este mismo envio, por
+         // ESTA cuenta y nombrando ESTA ficha.
+         invGastadaEnEsteEnvio(request.resource.data.invitacion,
+                               request.auth.uid,
+                               request.resource.data.ficha) &&
          // Y la ficha tiene que seguir sin dueño.
          fichaLibre(request.resource.data.ficha));
     }
@@ -188,6 +209,7 @@ service cloud.firestore {
          request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['revocada'])) ||
         (verificado() &&
+         !revocado() &&
          invUtilizable(codigo) &&
          request.resource.data.usos == resource.data.usos + 1 &&
          request.resource.data.reclamadaPor == request.auth.uid &&
@@ -219,12 +241,16 @@ service cloud.firestore {
         // exigio una invitacion individual. Y la ficha tiene que estar
         // libre: una ya vinculada no se puede robar.
         (verificado() &&
+         !revocado() &&
          resource.data.get('authUid', null) == null &&
          request.resource.data.authUid == request.auth.uid &&
          request.resource.data.diff(resource.data).affectedKeys()
            .hasOnly(['authUid']) &&
-         exists(/databases/$(database)/documents/autorizados/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/autorizados/$(request.auth.uid))
+         // getAfter y no get: asi vale tanto si /autorizados se crea en
+         // este mismo lote (el caso normal) como si un admin ya habia
+         // autorizado antes. Si el lote se corta, la cuenta ya quedo
+         // autorizada y basta con reintentar esta sola escritura.
+         getAfter(/databases/$(database)/documents/autorizados/$(request.auth.uid))
            .data.ficha == playerId);
 
       match /statEntries/{entryId} {
