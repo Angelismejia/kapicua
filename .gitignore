@@ -51,8 +51,10 @@ app.*.map.json
 family_pin.local
 
 # Pruebas de reglas (dependencias de node)
+# package-lock.json SI se sube: "npm ci" lo exige, y fija las versiones
+# exactas con sus huellas de integridad. Sin el, las pruebas de
+# seguridad correrian cada vez contra dependencias distintas.
 test_rules/node_modules/
-test_rules/package-lock.json
 test_rules/firestore-debug.log
 
 # Documentos de planificacion: se quedan en local. El repositorio es
