@@ -1,0 +1,65 @@
+# Prueba inofensiva del candado de aprobacion manual.
+#
+# Para que sirve: comprobar que el entorno "produccion" de verdad detiene
+# un trabajo hasta que alguien lo apruebe, SIN publicar nada y SIN tocar
+# ninguna credencial.
+#
+# Este flujo no construye la aplicacion, no instala Firebase, no se
+# conecta a ningun sitio y no nombra ningun secreto. Solo imprime un
+# mensaje. Lo unico que comparte con el deploy de verdad es el entorno,
+# que es justo lo que queremos probar.
+#
+# ATENCION, leer antes de ejecutarlo:
+#
+#   Si el entorno "produccion" NO esta configurado todavia en los
+#   ajustes del repositorio, GitHub lo creara solo y SIN reglas al
+#   ejecutar esto. Entonces no probaria nada y ademas dejaria un entorno
+#   sin proteccion.
+#
+#   Configura primero el entorno con sus revisores obligatorios. Solo
+#   despues ejecuta esto.
+#
+# Por eso se dispara unicamente a mano (workflow_dispatch): no corre solo
+# nunca, ni al subir una rama, ni al abrir un pull request.
+#
+# Como se ejecuta:
+#   GitHub -> pestaña Actions -> "Probar aprobacion manual" ->
+#   boton "Run workflow" -> elegir la rama -> Run workflow
+#
+# Que deberias ver, segun como lo hayas configurado:
+#
+#   a) Con revisores obligatorios y ramas sin restringir:
+#      el trabajo queda en espera ("Review pending") y aparece un boton
+#      para revisar. Hasta que apruebes, no corre. ESO es la prueba.
+#
+#   b) Con las ramas limitadas a main y ejecutandolo desde otra rama:
+#      GitHub lo rechaza diciendo que esa rama no puede desplegar en el
+#      entorno. Tambien es una prueba valida: demuestra que el candado
+#      de ramas funciona.
+#
+#   c) Si corre de inmediato y sin pedir nada:
+#      el entorno NO tiene reglas. Hay que revisar los ajustes.
+
+name: Probar aprobacion manual
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  esperar-aprobacion:
+    name: Deberia esperar tu aprobacion
+    runs-on: ubuntu-latest
+    environment: produccion
+    steps:
+      - name: Confirmar que el candado dejo pasar
+        run: |
+          echo "Si estas leyendo esto, el trabajo ya paso el candado."
+          echo ""
+          echo "Comprueba en la pantalla de la ejecucion que antes de"
+          echo "llegar aqui quedo en espera y tuvo que aprobarse a mano."
+          echo "Si corrio de inmediato, el entorno no tiene reglas."
+          echo ""
+          echo "No se publico nada. No se uso ninguna credencial."

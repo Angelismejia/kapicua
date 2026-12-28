@@ -36,6 +36,9 @@ SIN_CREDENCIALES = {
     ("ci.yml", "analyze-and-test"),
     ("ci.yml", "reglas"),
     ("ci.yml", "candados"),
+    # La prueba del candado tiene entorno pero NO debe tener credenciales:
+    # su gracia es comprobar la aprobacion sin tocar nada de produccion.
+    ("probar-aprobacion.yml", "esperar-aprobacion"),
 }
 
 fallos = []
